@@ -97,10 +97,9 @@
     <div v-else class="flex-1 flex flex-col h-full overflow-hidden">
         <header class="bg-white px-2.5 sm:px-4 py-2 border-b flex items-center justify-between gap-2 shadow-sm z-10 flex-shrink-0 min-w-0">
             <div class="flex items-center gap-1.5 min-w-0">
-                <select :value="branchId" @change="switchBranch($event.target.value)" class="text-xs sm:text-sm font-bold bg-stone-100 border border-stone-200 rounded-lg px-2 py-2 max-w-[112px] sm:max-w-[150px] min-w-0">
-                    <option v-for="branch in activeBranches" :key="branch.id" :value="branch.id">{{ branch.name }}</option>
-                </select>
-                <button @click="showBranchManager=true" class="flex items-center gap-1 px-2 py-2 rounded-lg text-[11px] sm:text-xs font-bold bg-stone-100 text-stone-600 whitespace-nowrap" title="分店管理"><span class="material-icons-round text-sm">storefront</span><span class="hidden sm:inline">分店</span></button>
+                <button @click="showBranchManager=true" class="flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-[11px] sm:text-xs font-bold bg-stone-100 text-stone-700 whitespace-nowrap" title="開啟分店管理">
+                    <span class="material-icons-round text-sm">storefront</span><span>{{ branchName }}</span><span class="material-icons-round text-xs">expand_more</span>
+                </button>
                 <button @click="toggleShopStatus" class="flex items-center gap-1 px-2 py-2 rounded-full text-[11px] sm:text-xs font-bold whitespace-nowrap" :class="shopIsOpen ? 'bg-green-100 text-green-700' : 'bg-stone-200 text-stone-500'">
                     <span class="w-1.5 h-1.5 rounded-full" :class="shopIsOpen ? 'bg-green-500' : 'bg-stone-400'"></span>{{ shopIsOpen ? '營業中' : '休息中' }}
                 </button>
@@ -632,13 +631,6 @@
                                         <div class="text-[11px] text-stone-500">{{ (brandSettings.themeColor || '#9E5A5A').toUpperCase() }}</div>
                                     </div>
                                 </div>
-                                <div class="flex flex-wrap gap-2">
-                                    <button type="button" @click="brandSettings.themeColor = '#D8C3A5'" class="px-3 py-1.5 rounded-full text-xs border border-[#D8C3A5] bg-[#F3E8DA] text-[#6D543D]">米杏色</button>
-                                    <button type="button" @click="brandSettings.themeColor = '#BFA087'" class="px-3 py-1.5 rounded-full text-xs border border-[#BFA087] bg-[#EDE0D2] text-[#624A37]">奶茶色</button>
-                                    <button type="button" @click="brandSettings.themeColor = '#A8B7A0'" class="px-3 py-1.5 rounded-full text-xs border border-[#A8B7A0] bg-[#E7EDE4] text-[#465844]">鼠尾草綠</button>
-                                    <button type="button" @click="brandSettings.themeColor = '#D9A6A6'" class="px-3 py-1.5 rounded-full text-xs border border-[#D9A6A6] bg-[#F5E5E5] text-[#754A4A]">柔粉色</button>
-                                    <button type="button" @click="brandSettings.themeColor = '#9E5A5A'" class="px-3 py-1.5 rounded-full text-xs border border-[#9E5A5A] bg-[#F1E1E1] text-[#754040]">磚玫瑰</button>
-                                </div>
                                 <div class="flex items-center gap-2 rounded-lg p-3" :style="{ background: themePreview.background, color: themePreview.text }">
                                     <span class="font-bold text-sm">配色預覽</span>
                                     <span class="ml-auto px-3 py-1 rounded-full text-xs font-bold text-white" :style="{ background: themePreview.primary }">主要按鈕</span>
@@ -1019,18 +1011,20 @@
                 <section class="space-y-2">
                     <div class="flex items-center justify-between"><h4 class="font-bold text-sm">營業分店</h4><span class="text-xs text-stone-400">{{ activeBranches.length }} 間</span></div>
                     <div v-for="branch in activeBranches" :key="branch.id" class="border border-stone-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center gap-2">
-                        <div class="flex-1 min-w-0"><p class="font-bold text-sm truncate">{{ branch.name }} <span class="text-xs text-stone-400 font-normal">({{ branch.id }})</span></p><p class="text-xs text-stone-400">{{ branch.id===branchId ? '目前正在管理' : '營業分店' }}</p></div>
-                        <div class="flex flex-wrap gap-1.5"><button @click="switchBranch(branch.id)" class="px-2.5 py-1.5 rounded-lg bg-stone-100 text-xs font-bold">切換</button><button @click="editBranchName(branch.id)" class="px-2.5 py-1.5 rounded-lg bg-stone-100 text-xs font-bold">改名</button><button @click="exportBranchExcel(branch.id)" class="px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 text-xs font-bold">匯出 Excel</button><button @click="archiveBranch(branch.id)" class="px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-700 text-xs font-bold">封存</button><button @click="archiveBranch(branch.id, true)" class="px-2.5 py-1.5 rounded-lg bg-stone-800 text-white text-xs font-bold">封存並匯出</button></div>
+                        <div class="flex-1 min-w-0"><p class="font-bold text-sm truncate"><span class="inline-block w-2 h-2 rounded-full mr-1.5 align-middle" :class="branch.shopStatus ? 'bg-green-500' : 'bg-stone-300'" :title="branch.shopStatus ? '營業中' : '休息'"></span>{{ branch.name }} <span class="text-xs text-stone-400 font-normal">({{ branch.id }})</span></p><p class="text-xs text-stone-400">{{ branch.id===branchId ? '目前正在管理' : '點擊切換分店' }}</p></div>
+                        <div class="flex flex-wrap gap-1.5"><button @click="switchBranch(branch.id)" class="px-2.5 py-1.5 rounded-lg bg-stone-100 text-xs font-bold">管理</button><button @click="editBranchName(branch.id)" class="px-2.5 py-1.5 rounded-lg bg-stone-100 text-xs font-bold">改名</button><button @click="archiveBranch(branch.id)" class="px-2.5 py-1.5 rounded-lg bg-stone-800 text-white text-xs font-bold">封存並匯出</button></div>
                     </div>
                 </section>
-                <section class="space-y-2">
-                    <div class="flex items-center justify-between"><h4 class="font-bold text-sm">封存分店</h4><span class="text-xs text-stone-400">{{ archivedBranches.length }} 間</span></div>
-                    <div v-if="!archivedBranches.length" class="rounded-xl bg-stone-50 p-4 text-center text-xs text-stone-400">目前沒有封存分店</div>
-                    <div v-for="branch in archivedBranches" :key="branch.id" class="border border-amber-100 bg-amber-50/50 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center gap-2">
-                        <div class="flex-1 min-w-0"><p class="font-bold text-sm truncate">{{ branch.name }} <span class="text-xs text-stone-400 font-normal">({{ branch.id }})</span></p><p class="text-xs text-amber-700">已封存，不會出現在一般分店選單</p></div>
-                        <div class="flex flex-wrap gap-1.5"><button @click="restoreBranch(branch.id)" class="px-2.5 py-1.5 rounded-lg bg-white border border-stone-200 text-xs font-bold">解除封存</button><button @click="editBranchName(branch.id)" class="px-2.5 py-1.5 rounded-lg bg-stone-100 text-xs font-bold">改名</button><button @click="exportBranchExcel(branch.id)" class="px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 text-xs font-bold">匯出 Excel</button><button @click="deleteBranch(branch.id)" class="px-2.5 py-1.5 rounded-lg bg-red-50 text-red-700 text-xs font-bold">永久刪除</button></div>
+                <details class="space-y-2 border border-stone-200 rounded-xl p-3">
+                    <summary class="cursor-pointer list-none flex items-center justify-between"><span class="font-bold text-sm">封存分店 <span class="text-xs text-stone-400 font-normal">({{ archivedBranches.length }})</span></span><span class="material-icons-round text-stone-400 text-sm">expand_more</span></summary>
+                    <div class="pt-3 space-y-2">
+                        <div v-if="!archivedBranches.length" class="rounded-xl bg-stone-50 p-4 text-center text-xs text-stone-400">目前沒有封存分店</div>
+                        <div v-for="branch in archivedBranches" :key="branch.id" class="border border-stone-200 bg-stone-50 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center gap-2">
+                            <div class="flex-1 min-w-0"><p class="font-bold text-sm truncate">{{ branch.name }} <span class="text-xs text-stone-400 font-normal">({{ branch.id }})</span></p><p class="text-xs text-stone-500">已封存，資料與歷史訂單保留</p></div>
+                            <div class="flex flex-wrap gap-1.5"><button @click="restoreBranch(branch.id)" class="px-2.5 py-1.5 rounded-lg bg-white border border-stone-200 text-xs font-bold">解除封存</button><button @click="editBranchName(branch.id)" class="px-2.5 py-1.5 rounded-lg bg-stone-100 text-xs font-bold">改名</button><button @click="exportBranchExcel(branch.id)" class="px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 text-xs font-bold">匯出 Excel</button><button @click="deleteBranch(branch.id)" class="px-2.5 py-1.5 rounded-lg bg-red-50 text-red-700 text-xs font-bold">永久刪除</button></div>
+                        </div>
                     </div>
-                </section>
+                </details>
                 <p class="text-[11px] leading-relaxed text-stone-400">Excel 會下載到目前裝置，請自行存放備份。已有訂單的分店不可永久刪除；A、B 原始分店保留永久刪除保護。封存只隱藏於一般分店選單，不會刪除歷史訂單。</p>
             </div>
         </section>
@@ -1261,8 +1255,8 @@ const isConnected = ref(true);
 const branchNames = ref({ A: 'A店', B: 'B店' });
 const branchConfigs = ref({ A: { name: 'A店', archived: false }, B: { name: 'B店', archived: false } });
 const branchName = computed(() => branchNames.value[branchId] || branchConfigs.value[branchId]?.name || `${branchId}店`);
-const activeBranches = computed(() => Object.entries(branchConfigs.value).filter(([id, cfg]) => cfg && cfg.archived !== true).sort(([a],[b]) => a.localeCompare(b, 'en', { numeric: true })).map(([id, cfg]) => ({ id, name: cfg.name || branchNames.value[id] || `${id}店` })));
-const archivedBranches = computed(() => Object.entries(branchConfigs.value).filter(([id, cfg]) => cfg && cfg.archived === true).sort(([a],[b]) => a.localeCompare(b, 'en', { numeric: true })).map(([id, cfg]) => ({ id, name: cfg.name || branchNames.value[id] || `${id}店` })));
+const activeBranches = computed(() => Object.entries(branchConfigs.value).filter(([id, cfg]) => cfg && cfg.archived !== true).sort(([a],[b]) => a.localeCompare(b, 'en', { numeric: true })).map(([id, cfg]) => ({ id, name: cfg.name || branchNames.value[id] || `${id}店`, shopStatus: cfg.shopStatus === true })));
+const archivedBranches = computed(() => Object.entries(branchConfigs.value).filter(([id, cfg]) => cfg && cfg.archived === true).sort(([a],[b]) => a.localeCompare(b, 'en', { numeric: true })).map(([id, cfg]) => ({ id, name: cfg.name || branchNames.value[id] || `${id}店`, shopStatus: cfg.shopStatus === true })));
 const showBranchManager = ref(false);
 const newBranchName = ref('');
 const branchManagerBusy = ref(false);
@@ -1299,27 +1293,32 @@ const createBranch = async () => {
             [`branches/${id}/marqueeData`]: { text: '', showCount: false, count: 0 }
         };
         await update(rawDbRef(db), updates);
-        branchConfigs.value = { ...branchConfigs.value, [id]: { name, archived: false, createdAt: now } };
+        branchConfigs.value = { ...branchConfigs.value, [id]: { name, archived: false, shopStatus: false, createdAt: now } };
         branchNames.value = { ...branchNames.value, [id]: name };
         newBranchName.value = '';
         alert(`已新增「${name}」（${id}）！`);
     } catch (error) { alert('新增分店失敗：' + (error?.message || error)); }
     finally { branchManagerBusy.value = false; }
 };
-const archiveBranch = async (id, exportAfter = false) => {
-    if (!branchConfigs.value[id] || branchConfigs.value[id].archived === true) return;
-    if (!confirm(`確定封存「${branchNames.value[id] || id}」？
-
-封存後不會出現在一般分店下拉選單，歷史訂單與資料會保留。`)) return;
+const archiveBranch = async (id) => {
+    if (!branchConfigs.value[id] || branchConfigs.value[id].archived === true || branchManagerBusy.value) return;
+    if (!confirm(`確定封存「${branchNames.value[id] || id}」並匯出備份？\\n\\n封存後不會出現在營業分店清單，歷史訂單與資料會保留。`)) return;
+    branchManagerBusy.value = true;
     try {
-        await update(rawDbRef(db), { [`branchConfig/${id}/archived`]: true, [`branchConfig/${id}/archivedAt`]: Date.now(), [`branches/${id}/shopStatus`]: false });
-        branchConfigs.value = { ...branchConfigs.value, [id]: { ...branchConfigs.value[id], archived: true } };
-        if (exportAfter) await exportBranchExcel(id);
+        await update(rawDbRef(db), {
+            [`branchConfig/${id}/archived`]: true,
+            [`branchConfig/${id}/archivedAt`]: Date.now(),
+            [`branches/${id}/shopStatus`]: false,
+            [`branchConfig/${id}/shopStatus`]: false
+        });
+        branchConfigs.value = { ...branchConfigs.value, [id]: { ...branchConfigs.value[id], archived: true, shopStatus: false } };
+        await exportBranchExcel(id);
         if (id === branchId) {
             const fallback = activeBranches.value.find(b => b.id !== id);
             if (fallback) switchBranch(fallback.id);
         }
     } catch (error) { alert('封存分店失敗：' + (error?.message || error)); }
+    finally { branchManagerBusy.value = false; }
 };
 const editBranchName = async (id) => {
     const currentName = branchNames.value[id] || `${id}店`;
@@ -1344,6 +1343,7 @@ const restoreBranch = async (id) => {
 };
 const deleteBranch = async (id) => {
     if (['A', 'B'].includes(id)) { alert('A 店與 B 店為原始分店，為避免誤刪既有資料，請使用封存。'); return; }
+    
     try {
         const ordersSnap = await get(rawDbRef(db, `branches/${id}/orders`));
         const orders = ordersSnap.val();
@@ -1619,12 +1619,14 @@ const moveCategoryDown = (idx) => {
                             const configs = {};
                             const names = {};
                             Object.entries(raw).forEach(([id, cfg]) => {
-                                if (!/^[A-Z]{1,2}$/.test(id) || !cfg || typeof cfg !== 'object' || !cfg.name) return;
-                                configs[id] = { ...cfg, name: String(cfg.name), archived: cfg.archived === true };
-                                names[id] = String(cfg.name);
+                                if (!/^[A-Z]{1,2}$/.test(id) || !cfg || typeof cfg !== 'object') return;
+                                const fallbackName = id === 'A' ? 'A店' : id === 'B' ? 'B店' : `${id}店`;
+                                const savedName = String(cfg.name || fallbackName);
+                                configs[id] = { ...cfg, name: savedName, archived: cfg.archived === true, shopStatus: cfg.shopStatus === true };
+                                names[id] = savedName;
                             });
-                            if (!configs.A) configs.A = { name: 'A店', archived: false };
-                            if (!configs.B) configs.B = { name: 'B店', archived: false };
+                            if (!configs.A) configs.A = { name: 'A店', archived: raw.A?.archived === true, shopStatus: raw.A?.shopStatus === true };
+                            if (!configs.B) configs.B = { name: 'B店', archived: raw.B?.archived === true, shopStatus: raw.B?.shopStatus === true };
                             branchConfigs.value = configs;
                             branchNames.value = names;
                         });
@@ -2265,7 +2267,7 @@ if (menuItem && menuItem.stock !== null && menuItem.stock !== '' && menuItem.sto
 };
 
             const updateOrderNote = (order) => { update(dbRef(db), { [`orders/${order.key}/note`]: order.note || '' }); };
-            const toggleShopStatus = () => { set(dbRef(db, 'shopStatus'), !shopIsOpen.value); };
+            const toggleShopStatus = () => { const next = !shopIsOpen.value; update(rawDbRef(db), { [`branches/${branchId}/shopStatus`]: next, [`branchConfig/${branchId}/shopStatus`]: next }); };
             const filterOrdersByDate = () => { filteredOrders.value = allOrders.value.filter(order => order.dateString === selectedDate.value.replace(/-/g, '/')); };
 
             const addCategory = () => {
