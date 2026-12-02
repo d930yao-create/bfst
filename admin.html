@@ -1012,7 +1012,7 @@
                     <div class="flex items-center justify-between"><h4 class="font-bold text-sm">營業分店</h4><span class="text-xs text-stone-400">{{ activeBranches.length }} 間</span></div>
                     <div v-for="branch in activeBranches" :key="branch.id" class="border border-stone-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center gap-2">
                         <div class="flex-1 min-w-0"><p class="font-bold text-sm truncate"><span class="inline-block w-2 h-2 rounded-full mr-1.5 align-middle" :class="branch.shopStatus ? 'bg-green-500' : 'bg-stone-300'" :title="branch.shopStatus ? '營業中' : '休息'"></span>{{ branch.name }} <span class="text-xs text-stone-400 font-normal">({{ branch.id }})</span></p><p class="text-xs text-stone-400">{{ branch.id===branchId ? '目前正在管理' : '點擊切換分店' }}</p></div>
-                        <div class="flex flex-wrap gap-1.5"><button @click="switchBranch(branch.id)" class="px-2.5 py-1.5 rounded-lg bg-stone-100 text-xs font-bold">管理</button><button @click="editBranchName(branch.id)" class="px-2.5 py-1.5 rounded-lg bg-stone-100 text-xs font-bold">改名</button><button @click="archiveBranch(branch.id)" class="px-2.5 py-1.5 rounded-lg bg-stone-800 text-white text-xs font-bold">封存並匯出</button></div>
+                        <div class="flex flex-wrap gap-1.5"><a :href="branchOrderUrl(branch.id)" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-800 text-xs font-bold">點餐頁</a><button @click="switchBranch(branch.id)" class="px-2.5 py-1.5 rounded-lg bg-stone-100 text-xs font-bold">管理</button><button @click="editBranchName(branch.id)" class="px-2.5 py-1.5 rounded-lg bg-stone-100 text-xs font-bold">改名</button><button @click="archiveBranch(branch.id)" class="px-2.5 py-1.5 rounded-lg bg-stone-800 text-white text-xs font-bold">封存並匯出</button></div>
                     </div>
                 </section>
                 <details class="space-y-2 border border-stone-200 rounded-xl p-3">
@@ -1025,7 +1025,7 @@
                         </div>
                     </div>
                 </details>
-                <p class="text-[11px] leading-relaxed text-stone-400">Excel 會下載到目前裝置，請自行存放備份。已有訂單的分店不可永久刪除；A、B 分店也可刪除，但系統至少保留一間分店及一間未封存分店。封存只隱藏於一般分店選單，不會刪除歷史訂單。</p>
+                <p class="text-[11px] leading-relaxed text-stone-400">Excel 會下載到目前裝置，請自行存放備份。已有訂單的分店不可永久刪除；A、B 分店也可刪除，但系統至少保留一間分店及一間營業分店；最後一間營業分店不可刪除或封存。封存只隱藏於一般分店選單，不會刪除歷史訂單。</p>
             </div>
         </section>
     </div>
@@ -1252,14 +1252,22 @@
         setup() {
  
 const isConnected = ref(true);
-const branchNames = ref({ A: 'A店', B: 'B店' });
-const branchConfigs = ref({ A: { name: 'A店', archived: false }, B: { name: 'B店', archived: false } });
+const branchNames = ref({});
+const branchConfigs = ref({});
 const branchName = computed(() => branchNames.value[branchId] || branchConfigs.value[branchId]?.name || `${branchId}店`);
 const activeBranches = computed(() => Object.entries(branchConfigs.value).filter(([id, cfg]) => cfg && cfg.archived !== true).sort(([a],[b]) => a.localeCompare(b, 'en', { numeric: true })).map(([id, cfg]) => ({ id, name: cfg.name || branchNames.value[id] || `${id}店`, shopStatus: cfg.shopStatus === true })));
 const archivedBranches = computed(() => Object.entries(branchConfigs.value).filter(([id, cfg]) => cfg && cfg.archived === true).sort(([a],[b]) => a.localeCompare(b, 'en', { numeric: true })).map(([id, cfg]) => ({ id, name: cfg.name || branchNames.value[id] || `${id}店`, shopStatus: cfg.shopStatus === true })));
 const showBranchManager = ref(false);
 const newBranchName = ref('');
 const branchManagerBusy = ref(false);
+const branchOrderUrl = (id) => {
+    const url = new URL(window.location.href);
+    url.pathname = url.pathname.replace(/\/admin\/?$/, '/');
+    url.search = '';
+    url.hash = '';
+    url.searchParams.set('branch', id);
+    return url.toString();
+};
 const switchBranch = (nextId) => {
     if (!branchConfigs.value[nextId] || branchConfigs.value[nextId].archived === true || nextId === branchId) return;
     const url = new URL(window.location.href);
@@ -1302,6 +1310,10 @@ const createBranch = async () => {
 };
 const archiveBranch = async (id) => {
     if (!branchConfigs.value[id] || branchConfigs.value[id].archived === true || branchManagerBusy.value) return;
+    if (activeBranches.value.length <= 1) {
+        alert('至少需要保留一間營業分店，無法封存最後一間。');
+        return;
+    }
     if (!confirm(`確定封存「${branchNames.value[id] || id}」並匯出備份？\\n\\n封存後不會出現在營業分店清單，歷史訂單與資料會保留。`)) return;
     branchManagerBusy.value = true;
     try {
@@ -1346,7 +1358,7 @@ const deleteBranch = async (id) => {
     const totalBranchCount = Object.entries(branchConfigs.value).filter(([branchKey, cfg]) => cfg && typeof cfg === 'object').length;
     if (totalBranchCount <= 1) { alert('系統至少需要保留一間分店，無法刪除最後一間。'); return; }
     if (branchConfigs.value[id]?.archived !== true && activeBranches.value.length <= 1) {
-        alert('系統至少需要一間未封存分店，請先新增或解除封存另一間分店，再刪除此分店。');
+        alert('至少需要保留一間營業分店，無法刪除最後一間。');
         return;
     }
 
@@ -1626,13 +1638,11 @@ const moveCategoryDown = (idx) => {
                             const names = {};
                             Object.entries(raw).forEach(([id, cfg]) => {
                                 if (!/^[A-Z]{1,2}$/.test(id) || !cfg || typeof cfg !== 'object') return;
-                                const fallbackName = id === 'A' ? 'A店' : id === 'B' ? 'B店' : `${id}店`;
+                                const fallbackName = `${id}店`;
                                 const savedName = String(cfg.name || fallbackName);
                                 configs[id] = { ...cfg, name: savedName, archived: cfg.archived === true, shopStatus: cfg.shopStatus === true };
                                 names[id] = savedName;
                             });
-                            if (!configs.A) configs.A = { name: 'A店', archived: raw.A?.archived === true, shopStatus: raw.A?.shopStatus === true };
-                            if (!configs.B) configs.B = { name: 'B店', archived: raw.B?.archived === true, shopStatus: raw.B?.shopStatus === true };
                             branchConfigs.value = configs;
                             branchNames.value = names;
                         });
@@ -2914,7 +2924,7 @@ const toggleItemReady = (order, itemIndex) => {
 
             return { 
                 shopName, isLoggedIn, loginUser, loginPass, loginError, checkLogin, logout,
-                branchId, branchNames, branchName, switchBranch, activeBranches, archivedBranches, showBranchManager, newBranchName, branchManagerBusy, createBranch, archiveBranch, restoreBranch, deleteBranch, editBranchName, exportBranchExcel,
+                branchId, branchNames, branchName, branchOrderUrl, switchBranch, activeBranches, archivedBranches, showBranchManager, newBranchName, branchManagerBusy, createBranch, archiveBranch, restoreBranch, deleteBranch, editBranchName, exportBranchExcel,
                 selectedDate, isToday, formattedDateString, pendingOrders, processingOrders, historyOrders, cancelledOrders, refundOrders, markRefundGroupCompleted, getRefundRecords, getPendingRefundAmount, getPendingRefundGroups, getRefundSourceMethod, refundMethodSelections, formatRecordTime, canCompleteOrder, areAllItemsReady, cancelSelection, openCancelSelector, adjustCancelQty, confirmItemCancellation, getAddonPayments, getBaseOrderAmount, getAddonOrderAmount, getMainOrderItems, toggleAddonItemReady, deleteAddonPaymentItem,
                 dailyRevenue, cashRevenue, linePayRevenue, completedOrdersCount, reportRefundRecords, salesReport, showReport, updateStatus, exportCombinedReport, cancelRequestedOrders, approveCancellation, rejectCancellation, archiveOrder,
                 shopIsOpen, toggleShopStatus, deleteOrder, deleteHistoryOrder, deleteOrderItem, toggleItemReady,
