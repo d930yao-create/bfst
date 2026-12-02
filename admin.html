@@ -2684,6 +2684,9 @@ ${itemSummary || '取消品項'}
             const updateStatus = async (order, newStatus, paymentMethod = null) => {
                 if (!isToday.value && newStatus !== 'archived') return;
                 const selectedMethod = paymentMethod || order.paymentMethod || '現金';
+                let paymentLockAcquired = false;
+                let stockWasDeducted = false;
+                try {
 
                 if (newStatus === 'cancelled') {
                     const freshSnap = await get(dbRef(db, `orders/${order.key}`));
@@ -2723,7 +2726,6 @@ ${itemSummary || '取消品項'}
                     return;
                 }
 
-                let paymentLockAcquired = false;
                 if (newStatus === 'paid' && order.stockDeducted === false) {
                     const lock = await runTransaction(dbRef(db, `orders/${order.key}`), current => {
                         if (!current || current.status !== 'pending' || current.paymentProcessing) return;
@@ -2737,6 +2739,7 @@ ${itemSummary || '取消品項'}
                             await update(dbRef(db, `orders/${order.key}`), { paymentProcessing: false });
                             alert('庫存不足，無法開始製作。請先確認商品庫存。'); return;
                         }
+                        stockWasDeducted = true;
                     } catch (error) {
                         await update(dbRef(db, `orders/${order.key}`), { paymentProcessing: false });
                         alert('庫存更新失敗，請確認網路後再試一次。'); return;
@@ -2777,6 +2780,21 @@ ${itemSummary || '取消品項'}
                     [`orders/${order.key}/paymentProcessing`]: newStatus === 'paid' ? false : !!order.paymentProcessing,
                     [`orders/${order.key}/paymentMethod`]: selectedMethod
                 });
+                } catch (error) {
+                    console.error('確認訂單付款方式失敗：', error);
+                    // 若庫存已扣除但訂單狀態更新失敗，保留 stockDeducted=true，
+                    // 避免再次確認付款時重複扣庫存。
+                    try {
+                        const recovery = {
+                            paymentProcessing: false
+                        };
+                        if (stockWasDeducted) recovery.stockDeducted = true;
+                        await update(dbRef(db, `orders/${order.key}`), recovery);
+                    } catch (recoveryError) {
+                        console.error('付款流程復原失敗：', recoveryError);
+                    }
+                    alert('確認付款失敗，訂單可能尚未更新。請重新整理後確認訂單狀態；若已扣庫存請勿重複操作。');
+                }
             };
 
             const hasStockBeenDeducted = (order) => order.stockDeducted === true || (order.stockDeducted === undefined && ['paid', 'cancel_requested', 'done'].includes(order.status));
