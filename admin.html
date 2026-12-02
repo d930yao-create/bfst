@@ -27,8 +27,14 @@
     <style>
         :root {
             --color-bg-base: #f5f5f4;
-            --color-primary: #9E5A5A; 
+            --color-primary: #9E5A5A;
+            --theme-primary-dark: #754040;
+            --theme-primary-soft: #F1E1E1;
         }
+        .bg-primary { background-color: var(--theme-primary-dark, var(--color-primary)) !important; }
+        .text-primary { color: var(--theme-primary-dark, var(--color-primary)) !important; }
+        .border-primary { border-color: var(--color-primary) !important; }
+        .focus\\:border-primary:focus { border-color: var(--color-primary) !important; }
     </style>
 
     <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
@@ -613,6 +619,30 @@
                                 <label class="block text-xs font-bold text-stone-500 mb-1">品牌標語 (Slogan)</label>
                                 <input type="text" v-model="brandSettings.slogan" placeholder="例如: TRADITIONAL TASTE..." class="w-full bg-stone-50 border border-stone-200 rounded-lg p-2.5 text-sm outline-none focus:border-primary">
                             </div>
+                            <div class="rounded-xl border border-stone-200 bg-stone-50 p-3 space-y-3">
+                                <div>
+                                    <label class="block text-xs font-bold text-stone-600 mb-1">商店主題顏色</label>
+                                    <p class="text-[10px] text-stone-500">選擇主色後，前台重點按鈕、重點文字與配色會自動搭配。先預覽，按「同步更新至前台」才會儲存。</p>
+                                </div>
+                                <div class="flex items-center gap-3">
+                                    <input type="color" v-model="brandSettings.themeColor" class="w-12 h-10 rounded-lg border border-stone-200 bg-white p-1 cursor-pointer" aria-label="選擇主題顏色">
+                                    <div class="flex-1">
+                                        <div class="text-xs font-bold text-stone-700">自訂主色</div>
+                                        <div class="text-[11px] text-stone-500">{{ (brandSettings.themeColor || '#9E5A5A').toUpperCase() }}</div>
+                                    </div>
+                                </div>
+                                <div class="flex flex-wrap gap-2">
+                                    <button type="button" @click="brandSettings.themeColor = '#D8C3A5'" class="px-3 py-1.5 rounded-full text-xs border border-[#D8C3A5] bg-[#F3E8DA] text-[#6D543D]">米杏色</button>
+                                    <button type="button" @click="brandSettings.themeColor = '#BFA087'" class="px-3 py-1.5 rounded-full text-xs border border-[#BFA087] bg-[#EDE0D2] text-[#624A37]">奶茶色</button>
+                                    <button type="button" @click="brandSettings.themeColor = '#A8B7A0'" class="px-3 py-1.5 rounded-full text-xs border border-[#A8B7A0] bg-[#E7EDE4] text-[#465844]">鼠尾草綠</button>
+                                    <button type="button" @click="brandSettings.themeColor = '#D9A6A6'" class="px-3 py-1.5 rounded-full text-xs border border-[#D9A6A6] bg-[#F5E5E5] text-[#754A4A]">柔粉色</button>
+                                    <button type="button" @click="brandSettings.themeColor = '#9E5A5A'" class="px-3 py-1.5 rounded-full text-xs border border-[#9E5A5A] bg-[#F1E1E1] text-[#754040]">磚玫瑰</button>
+                                </div>
+                                <div class="flex items-center gap-2 rounded-lg p-3" :style="{ background: themePreview.background, color: themePreview.text }">
+                                    <span class="font-bold text-sm">配色預覽</span>
+                                    <span class="ml-auto px-3 py-1 rounded-full text-xs font-bold text-white" :style="{ background: themePreview.primary }">主要按鈕</span>
+                                </div>
+                            </div>
                             <div>
                                 <label class="block text-xs font-bold text-stone-500 mb-1">Logo 圖片網址</label>
                                 <input type="text" v-model="brandSettings.logo" placeholder="貼上圖片網址 (https://...)" class="w-full bg-stone-50 border border-stone-200 rounded-lg p-2.5 text-sm outline-none focus:border-primary">
@@ -1176,6 +1206,21 @@
 
     const auth = getAuth(app);
 
+    const makeThemePalette = (hex) => {
+        const clean = /^#[0-9a-f]{6}$/i.test(hex || '') ? hex : '#9E5A5A';
+        const rgb = [1, 3, 5].map(i => parseInt(clean.slice(i, i + 2), 16));
+        const blend = (target, amount) => '#' + rgb.map((v, i) => Math.round(v * (1 - amount) + target[i] * amount).toString(16).padStart(2, '0')).join('').toUpperCase();
+        return { base: clean.toUpperCase(), primary: blend([45, 35, 28], 0.38), soft: blend([255, 255, 255], 0.82), background: blend([255, 255, 255], 0.91), text: blend([45, 35, 28], 0.68) };
+    };
+    const applyAdminTheme = (hex) => {
+        const palette = makeThemePalette(hex);
+        const root = document.documentElement;
+        root.style.setProperty('--color-primary', palette.base);
+        root.style.setProperty('--theme-primary-dark', palette.primary);
+        root.style.setProperty('--theme-primary-soft', palette.soft);
+        root.style.setProperty('--color-bg-base', palette.background);
+    };
+
     createApp({
         setup() {
  
@@ -1340,8 +1385,15 @@ const moveCategoryDown = (idx) => {
                 logo: '',
                 ig: '',
                 line: '',
-                waitReminder: ''
+                waitReminder: '',
+                themeColor: '#9E5A5A'
             });
+
+            const themePreview = computed(() => {
+                const p = makeThemePalette(brandSettings.value.themeColor || '#9E5A5A');
+                return { primary: p.primary, background: p.background, text: p.text };
+            });
+            watch(() => brandSettings.value.themeColor, applyAdminTheme, { immediate: true });
 
             const menuSettings = ref([]); 
             const menuCategories = ref([]); 
@@ -2680,7 +2732,7 @@ const toggleItemReady = (order, itemIndex) => {
                 dailyRevenue, cashRevenue, linePayRevenue, completedOrdersCount, reportRefundRecords, salesReport, showReport, updateStatus, exportCombinedReport, cancelRequestedOrders, approveCancellation, rejectCancellation, archiveOrder,
                 shopIsOpen, toggleShopStatus, deleteOrder, deleteHistoryOrder, deleteOrderItem, toggleItemReady,
                 deleteAllOrdersByDate, currentTab, frontTab, isDesktop, menuSettings, 
-                brandSettings, 
+                brandSettings, themePreview,
                 menuCategories, newCategory, addCategory, removeCategory, 
                 sharedOptionGroups, addSharedGroup, removeSharedGroup, importSharedGroup, 
                 saveFrontEndSettings, copyMenuFromA, addMenuItem, moveMenuUp, moveMenuDown, 
