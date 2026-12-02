@@ -864,63 +864,9 @@
                         return;
                     }
 
-                    const todayStr = `${new Date().getFullYear()}/${(new Date().getMonth()+1).toString().padStart(2,'0')}/${new Date().getDate().toString().padStart(2,'0')}`;
-                    const snapshot = await get(ordersRef);        
-                    const activeNumbers = [];
-                    if (snapshot.exists()) {
-                        snapshot.forEach(child => {
-                            const order = child.val();
-                            if (order.dateString === todayStr && !['archived', 'cancelled'].includes(order.status)) {
-                                activeNumbers.push(String(order.number));
-                            }
-                        });
-                    }
-
+                    // 送單頁不讀取整份訂單清單，避免公開讀取顧客訂單資料；取餐號碼沿用顧客輸入。
                     finalNumber = suffixStr;
-                    if (activeNumbers.includes(suffixStr)) {
-                        if (suffixStr.length === 3) {
-                            let counter = Math.floor(Math.random() * 9) + 1;
-                            let attempts = 0;
-                            while (activeNumbers.includes(`${suffixStr}${counter}`) && attempts < 10) {
-                                counter++;
-                                if (counter > 9) counter = 1;
-                                attempts++;
-                            }
-                            finalNumber = (attempts >= 10) ? `${suffixStr}${Math.floor(Math.random() * 90) + 10}` : `${suffixStr}${counter}`;
-                            alert(`📢 真巧！您的末三碼有人使用了。系統自動微調取餐單號為「${finalNumber}」，請憑此號碼取餐喔！`);
 
-                        } else if (suffixStr.length === 4) {
-                            let counter = Math.floor(Math.random() * 9) + 1;
-                            let attempts = 0;
-                            while (activeNumbers.includes(`${suffixStr}${counter}`) && attempts < 10) {
-                                counter++;
-                                if (counter > 9) counter = 1;
-                                attempts++;
-                            }
-                            if (attempts >= 10) {
-                                do { finalNumber = String(Math.floor(Math.random() * 90000) + 10000); } while (activeNumbers.includes(finalNumber));
-                            } else {
-                                finalNumber = `${suffixStr}${counter}`;
-                            }
-                            alert(`📢 號碼重複提醒！系統為您自動微調取餐單號為「${finalNumber}」，請以此號碼為準喔！`);
-
-                        } else {
-                            let newNum = suffixStr;
-                            let attempts = 0;
-                            while (activeNumbers.includes(newNum) && attempts < 20) {
-                                let lastDigit = Math.floor(Math.random() * 10);
-                                newNum = suffixStr.slice(0, 4) + lastDigit;
-                                attempts++;
-                            }
-                            if (attempts >= 20) {
-                                do { newNum = String(Math.floor(Math.random() * 90000) + 10000); } while (activeNumbers.includes(newNum));
-                            }
-                            finalNumber = newNum;
-                            alert(`📢 太有緣了！五碼居然也重複。系統已微調您的取餐單號為「${finalNumber}」，請以此取餐！`);
-                        }
-                    }
-                }
- 
                 if (isSubmitting.value) return;
                 isSubmitting.value = true;
                             

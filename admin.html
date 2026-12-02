@@ -1025,7 +1025,7 @@
                         </div>
                     </div>
                 </details>
-                <p class="text-[11px] leading-relaxed text-stone-400">Excel 會下載到目前裝置，請自行存放備份。已有訂單的分店不可永久刪除；A、B 原始分店保留永久刪除保護。封存只隱藏於一般分店選單，不會刪除歷史訂單。</p>
+                <p class="text-[11px] leading-relaxed text-stone-400">Excel 會下載到目前裝置，請自行存放備份。已有訂單的分店不可永久刪除；A、B 分店也可刪除，但系統至少保留一間分店及一間未封存分店。封存只隱藏於一般分店選單，不會刪除歷史訂單。</p>
             </div>
         </section>
     </div>
@@ -1342,8 +1342,14 @@ const restoreBranch = async (id) => {
     } catch (error) { alert('解除封存失敗：' + (error?.message || error)); }
 };
 const deleteBranch = async (id) => {
-    if (['A', 'B'].includes(id)) { alert('A 店與 B 店為原始分店，為避免誤刪既有資料，請使用封存。'); return; }
-    
+    if (!branchConfigs.value[id]) { alert('找不到這間分店，請重新整理後再試。'); return; }
+    const totalBranchCount = Object.entries(branchConfigs.value).filter(([branchKey, cfg]) => cfg && typeof cfg === 'object').length;
+    if (totalBranchCount <= 1) { alert('系統至少需要保留一間分店，無法刪除最後一間。'); return; }
+    if (branchConfigs.value[id]?.archived !== true && activeBranches.value.length <= 1) {
+        alert('系統至少需要一間未封存分店，請先新增或解除封存另一間分店，再刪除此分店。');
+        return;
+    }
+
     try {
         const ordersSnap = await get(rawDbRef(db, `branches/${id}/orders`));
         const orders = ordersSnap.val();
