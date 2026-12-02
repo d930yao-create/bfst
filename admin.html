@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <meta name="description" content="控單後台管理系統">
+    <meta name="description" content="後台管理系統">
     <meta name="theme-color" content="#f5f5f4">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -39,6 +39,7 @@
 
     <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
     
     <style>
@@ -97,9 +98,9 @@
         <header class="bg-white px-2.5 sm:px-4 py-2 border-b flex items-center justify-between gap-2 shadow-sm z-10 flex-shrink-0 min-w-0">
             <div class="flex items-center gap-1.5 min-w-0">
                 <select :value="branchId" @change="switchBranch($event.target.value)" class="text-xs sm:text-sm font-bold bg-stone-100 border border-stone-200 rounded-lg px-2 py-2 max-w-[112px] sm:max-w-[150px] min-w-0">
-                    <option value="A">{{ branchNames.A }}</option>
-                    <option value="B">{{ branchNames.B }}</option>
+                    <option v-for="branch in activeBranches" :key="branch.id" :value="branch.id">{{ branch.name }}</option>
                 </select>
+                <button @click="showBranchManager=true" class="flex items-center gap-1 px-2 py-2 rounded-lg text-[11px] sm:text-xs font-bold bg-stone-100 text-stone-600 whitespace-nowrap" title="分店管理"><span class="material-icons-round text-sm">storefront</span><span class="hidden sm:inline">分店</span></button>
                 <button @click="toggleShopStatus" class="flex items-center gap-1 px-2 py-2 rounded-full text-[11px] sm:text-xs font-bold whitespace-nowrap" :class="shopIsOpen ? 'bg-green-100 text-green-700' : 'bg-stone-200 text-stone-500'">
                     <span class="w-1.5 h-1.5 rounded-full" :class="shopIsOpen ? 'bg-green-500' : 'bg-stone-400'"></span>{{ shopIsOpen ? '營業中' : '休息中' }}
                 </button>
@@ -1004,6 +1005,37 @@
         </footer>
     </div>
 
+    <div v-if="showBranchManager" class="fixed inset-0 bg-black/50 z-[70] flex items-center justify-center p-3 sm:p-5" @click.self="showBranchManager=false">
+        <section class="bg-white w-full max-w-2xl rounded-2xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden">
+            <header class="bg-stone-800 text-white p-4 flex items-center justify-between">
+                <div><h3 class="font-bold">分店管理</h3><p class="text-xs text-stone-300 mt-1">新增、封存、還原及備份分店</p></div>
+                <button @click="showBranchManager=false" class="text-stone-300 hover:text-white text-xl">✕</button>
+            </header>
+            <div class="p-4 overflow-y-auto space-y-5">
+                <form @submit.prevent="createBranch" class="flex flex-col sm:flex-row gap-2">
+                    <input v-model="newBranchName" maxlength="40" placeholder="輸入新分店名稱，例如 C 店" class="flex-1 border border-stone-200 rounded-lg px-3 py-2.5 text-sm outline-none focus:border-stone-400">
+                    <button type="submit" :disabled="branchManagerBusy" class="bg-stone-800 text-white font-bold rounded-lg px-4 py-2.5 text-sm disabled:opacity-50">＋ 新增分店</button>
+                </form>
+                <section class="space-y-2">
+                    <div class="flex items-center justify-between"><h4 class="font-bold text-sm">營業分店</h4><span class="text-xs text-stone-400">{{ activeBranches.length }} 間</span></div>
+                    <div v-for="branch in activeBranches" :key="branch.id" class="border border-stone-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center gap-2">
+                        <div class="flex-1 min-w-0"><p class="font-bold text-sm truncate">{{ branch.name }} <span class="text-xs text-stone-400 font-normal">({{ branch.id }})</span></p><p class="text-xs text-stone-400">{{ branch.id===branchId ? '目前正在管理' : '營業分店' }}</p></div>
+                        <div class="flex flex-wrap gap-1.5"><button @click="switchBranch(branch.id)" class="px-2.5 py-1.5 rounded-lg bg-stone-100 text-xs font-bold">切換</button><button @click="editBranchName(branch.id)" class="px-2.5 py-1.5 rounded-lg bg-stone-100 text-xs font-bold">改名</button><button @click="exportBranchExcel(branch.id)" class="px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 text-xs font-bold">匯出 Excel</button><button @click="archiveBranch(branch.id)" class="px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-700 text-xs font-bold">封存</button><button @click="archiveBranch(branch.id, true)" class="px-2.5 py-1.5 rounded-lg bg-stone-800 text-white text-xs font-bold">封存並匯出</button></div>
+                    </div>
+                </section>
+                <section class="space-y-2">
+                    <div class="flex items-center justify-between"><h4 class="font-bold text-sm">封存分店</h4><span class="text-xs text-stone-400">{{ archivedBranches.length }} 間</span></div>
+                    <div v-if="!archivedBranches.length" class="rounded-xl bg-stone-50 p-4 text-center text-xs text-stone-400">目前沒有封存分店</div>
+                    <div v-for="branch in archivedBranches" :key="branch.id" class="border border-amber-100 bg-amber-50/50 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center gap-2">
+                        <div class="flex-1 min-w-0"><p class="font-bold text-sm truncate">{{ branch.name }} <span class="text-xs text-stone-400 font-normal">({{ branch.id }})</span></p><p class="text-xs text-amber-700">已封存，不會出現在一般分店選單</p></div>
+                        <div class="flex flex-wrap gap-1.5"><button @click="restoreBranch(branch.id)" class="px-2.5 py-1.5 rounded-lg bg-white border border-stone-200 text-xs font-bold">解除封存</button><button @click="editBranchName(branch.id)" class="px-2.5 py-1.5 rounded-lg bg-stone-100 text-xs font-bold">改名</button><button @click="exportBranchExcel(branch.id)" class="px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 text-xs font-bold">匯出 Excel</button><button @click="deleteBranch(branch.id)" class="px-2.5 py-1.5 rounded-lg bg-red-50 text-red-700 text-xs font-bold">永久刪除</button></div>
+                    </div>
+                </section>
+                <p class="text-[11px] leading-relaxed text-stone-400">Excel 會下載到目前裝置，請自行存放備份。已有訂單的分店不可永久刪除；A、B 原始分店保留永久刪除保護。封存只隱藏於一般分店選單，不會刪除歷史訂單。</p>
+            </div>
+        </section>
+    </div>
+
     <div v-if="showReport" class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-sm" @click.self="showReport=false">
         <section class="bg-white w-full max-w-md rounded-2xl overflow-hidden shadow-2xl flex flex-col max-h-[85vh] animate-[slideUp_0.2s_ease-out]">
             <header class="bg-stone-800 p-4 text-white flex justify-between items-center flex-shrink-0">
@@ -1197,7 +1229,8 @@
 
     const app = initializeApp(window.MARKET_CONFIG.firebase);
     const db = getDatabase(app);
-    const branchId = new URLSearchParams(window.location.search).get('branch') === 'B' ? 'B' : 'A';
+    const requestedBranchId = new URLSearchParams(window.location.search).get('branch') || 'A';
+    const branchId = /^[A-Z]{1,2}$/.test(requestedBranchId) ? requestedBranchId : 'A';
     const branchRootPath = `branches/${branchId}`;
     const dbRef = (database, path) => {
         if (path === '.info/connected') return rawDbRef(database, path);
@@ -1226,12 +1259,146 @@
  
 const isConnected = ref(true);
 const branchNames = ref({ A: 'A店', B: 'B店' });
-const branchName = computed(() => branchNames.value[branchId] || (branchId === 'A' ? 'A店' : 'B店'));
+const branchConfigs = ref({ A: { name: 'A店', archived: false }, B: { name: 'B店', archived: false } });
+const branchName = computed(() => branchNames.value[branchId] || branchConfigs.value[branchId]?.name || `${branchId}店`);
+const activeBranches = computed(() => Object.entries(branchConfigs.value).filter(([id, cfg]) => cfg && cfg.archived !== true).sort(([a],[b]) => a.localeCompare(b, 'en', { numeric: true })).map(([id, cfg]) => ({ id, name: cfg.name || branchNames.value[id] || `${id}店` })));
+const archivedBranches = computed(() => Object.entries(branchConfigs.value).filter(([id, cfg]) => cfg && cfg.archived === true).sort(([a],[b]) => a.localeCompare(b, 'en', { numeric: true })).map(([id, cfg]) => ({ id, name: cfg.name || branchNames.value[id] || `${id}店` })));
+const showBranchManager = ref(false);
+const newBranchName = ref('');
+const branchManagerBusy = ref(false);
 const switchBranch = (nextId) => {
-    if (!['A', 'B'].includes(nextId) || nextId === branchId) return;
+    if (!branchConfigs.value[nextId] || branchConfigs.value[nextId].archived === true || nextId === branchId) return;
     const url = new URL(window.location.href);
     url.searchParams.set('branch', nextId);
     window.location.href = url.toString();
+};
+const getNextBranchId = () => {
+    const used = new Set(Object.keys(branchConfigs.value));
+    for (let code = 67; code <= 90; code++) { const id = String.fromCharCode(code); if (!used.has(id)) return id; }
+    for (let first = 65; first <= 90; first++) for (let second = 65; second <= 90; second++) { const id = String.fromCharCode(first, second); if (!used.has(id)) return id; }
+    throw new Error('可用分店代碼已達上限');
+};
+const createBranch = async () => {
+    const name = newBranchName.value.trim();
+    if (!name) { alert('請先輸入分店名稱'); return; }
+    if (branchManagerBusy.value) return;
+    branchManagerBusy.value = true;
+    try {
+        const id = getNextBranchId();
+        const now = Date.now();
+        const updates = {
+            [`branchConfig/${id}/name`]: name,
+            [`branchConfig/${id}/archived`]: false,
+            [`branchConfig/${id}/createdAt`]: now,
+            [`branches/${id}/brandInfo`]: { name, slogan: '', logo: '', ig: '', line: '', waitReminder: '', themeColor: '#D8C3A5' },
+            [`branches/${id}/menu`]: [],
+            [`branches/${id}/menuCategories`]: [],
+            [`branches/${id}/sharedOptionGroups`]: [],
+            [`branches/${id}/checkoutOptions`]: [],
+            [`branches/${id}/shopStatus`]: false,
+            [`branches/${id}/marqueeData`]: { text: '', showCount: false, count: 0 }
+        };
+        await update(rawDbRef(db), updates);
+        branchConfigs.value = { ...branchConfigs.value, [id]: { name, archived: false, createdAt: now } };
+        branchNames.value = { ...branchNames.value, [id]: name };
+        newBranchName.value = '';
+        alert(`已新增「${name}」（${id}）！`);
+    } catch (error) { alert('新增分店失敗：' + (error?.message || error)); }
+    finally { branchManagerBusy.value = false; }
+};
+const archiveBranch = async (id, exportAfter = false) => {
+    if (!branchConfigs.value[id] || branchConfigs.value[id].archived === true) return;
+    if (!confirm(`確定封存「${branchNames.value[id] || id}」？
+
+封存後不會出現在一般分店下拉選單，歷史訂單與資料會保留。`)) return;
+    try {
+        await update(rawDbRef(db), { [`branchConfig/${id}/archived`]: true, [`branchConfig/${id}/archivedAt`]: Date.now(), [`branches/${id}/shopStatus`]: false });
+        branchConfigs.value = { ...branchConfigs.value, [id]: { ...branchConfigs.value[id], archived: true } };
+        if (exportAfter) await exportBranchExcel(id);
+        if (id === branchId) {
+            const fallback = activeBranches.value.find(b => b.id !== id);
+            if (fallback) switchBranch(fallback.id);
+        }
+    } catch (error) { alert('封存分店失敗：' + (error?.message || error)); }
+};
+const editBranchName = async (id) => {
+    const currentName = branchNames.value[id] || `${id}店`;
+    const nextName = prompt('請輸入新的分店名稱', currentName);
+    if (nextName === null) return;
+    const cleanName = nextName.trim();
+    if (!cleanName) { alert('分店名稱不可空白'); return; }
+    try {
+        const brandSnap = await get(rawDbRef(db, `branches/${id}/brandInfo`));
+        const brand = brandSnap.val() || {};
+        await update(rawDbRef(db), { [`branchConfig/${id}/name`]: cleanName, [`branches/${id}/brandInfo`]: { ...brand, name: cleanName } });
+        branchNames.value = { ...branchNames.value, [id]: cleanName };
+        branchConfigs.value = { ...branchConfigs.value, [id]: { ...branchConfigs.value[id], name: cleanName } };
+        if (id === branchId) shopName.value = cleanName;
+    } catch (error) { alert('修改分店名稱失敗：' + (error?.message || error)); }
+};
+const restoreBranch = async (id) => {
+    try {
+        await update(rawDbRef(db), { [`branchConfig/${id}/archived`]: false, [`branchConfig/${id}/restoredAt`]: Date.now() });
+        branchConfigs.value = { ...branchConfigs.value, [id]: { ...branchConfigs.value[id], archived: false } };
+    } catch (error) { alert('解除封存失敗：' + (error?.message || error)); }
+};
+const deleteBranch = async (id) => {
+    if (['A', 'B'].includes(id)) { alert('A 店與 B 店為原始分店，為避免誤刪既有資料，請使用封存。'); return; }
+    try {
+        const ordersSnap = await get(rawDbRef(db, `branches/${id}/orders`));
+        const orders = ordersSnap.val();
+        const orderCount = orders && typeof orders === 'object' ? Object.keys(orders).length : 0;
+        if (orderCount > 0) { alert(`這間分店有 ${orderCount} 筆訂單，不能永久刪除。請封存保留歷史紀錄。`); return; }
+        if (!confirm(`永久刪除「${branchNames.value[id] || id}」？
+
+此操作會刪除該分店的商品、設定與其他資料，無法復原。請先匯出 Excel 備份。`)) return;
+        await update(rawDbRef(db), { [`branches/${id}`]: null, [`branchConfig/${id}`]: null });
+        const next = { ...branchConfigs.value }; delete next[id]; branchConfigs.value = next;
+        const names = { ...branchNames.value }; delete names[id]; branchNames.value = names;
+        if (id === branchId) { const fallback = activeBranches.value.find(b => b.id !== id); if (fallback) switchBranch(fallback.id); else window.location.href = window.location.pathname; }
+        alert('分店已永久刪除。');
+    } catch (error) { alert('刪除分店失敗：' + (error?.message || error)); }
+};
+const exportBranchExcel = async (id) => {
+    if (!window.XLSX) { alert('Excel 匯出元件載入失敗，請確認網路後重試。'); return; }
+    try {
+        const snap = await get(rawDbRef(db, `branches/${id}`));
+        const data = snap.val() || {};
+        const configSnap = await get(rawDbRef(db, `branchConfig/${id}`));
+        const config = configSnap.val() || {};
+        const name = config.name || data.brandInfo?.name || `${id}店`;
+        const wb = XLSX.utils.book_new();
+        const addSheet = (title, rows) => XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.length ? rows : [{ '資料': '無資料' }]), title);
+        addSheet('分店資訊', [
+            { 欄位: '分店代碼', 內容: id }, { 欄位: '分店名稱', 內容: name }, { 欄位: '封存狀態', 內容: config.archived === true ? '已封存' : '營業分店' },
+            { 欄位: '建立時間', 內容: config.createdAt ? new Date(config.createdAt).toLocaleString('zh-TW') : '' },
+            { 欄位: '封存時間', 內容: config.archivedAt ? new Date(config.archivedAt).toLocaleString('zh-TW') : '' },
+            { 欄位: '品牌設定', 內容: JSON.stringify(data.brandInfo || {}) }, { 欄位: '營業狀態', 內容: data.shopStatus === true ? '營業中' : '休息中' }
+        ]);
+        const menuRaw = data.menu || [];
+        const menu = Array.isArray(menuRaw) ? menuRaw : Object.values(menuRaw);
+        addSheet('商品資料', menu.map(item => ({ 商品名稱: item.name || '', 分類: item.category || '', 價格: Number(item.price) || 0, 啟用: item.active === false ? '否' : '是', 庫存限制: item.isStockLimited || item.stock !== undefined ? '是' : '否', 庫存: item.stock ?? '', 商品描述: item.description || '', 商品設定JSON: JSON.stringify(item) })));
+        const ordersRaw = data.orders || {};
+        const orders = Object.entries(ordersRaw).map(([key, order]) => ({ ...order, key }));
+        const itemRows = [], addonRows = [], orderRows = [];
+        orders.forEach(order => {
+            const orderNo = order.number || order.orderNumber || order.key;
+            const items = Array.isArray(order.items) ? order.items : [];
+            const itemSummary = items.map(i => `${i.name || '餐點'} x${i.qty || 1}`).join('、');
+            const addons = order.addonPayments || {};
+            const addonSummary = Object.values(addons).flatMap(a => (a.items || []).map(i => `${i.name || '加點'} x${i.qty || 1}`)).join('、');
+            orderRows.push({ 訂單編號: orderNo, 訂單日期: order.dateString || '', 建立時間: order.createdAt ? new Date(order.createdAt).toLocaleString('zh-TW') : '', 訂單狀態: order.status || '', 付款方式: order.paymentMethod || order.payment || '', 餐點: itemSummary, 加點: addonSummary, 訂單金額: Number(order.total) || 0, 備註: order.note || order.notes || '', 訂單完整資料JSON: JSON.stringify(order) });
+            items.forEach(item => itemRows.push({ 訂單編號: orderNo, 餐點: item.name || '', 數量: Number(item.qty) || 1, 單價: Number(item.price) || 0, 小計: (Number(item.price) || 0) * (Number(item.qty) || 1), 選項: JSON.stringify(item.options || []), 備註: item.note || '', 作廢退款紀錄: JSON.stringify(item.refundRecords || item.voidRecords || item.cancelled || {}) }));
+            Object.entries(addons).forEach(([addonKey, addon]) => (addon.items || []).forEach(item => addonRows.push({ 訂單編號: orderNo, 加點單編號: addonKey, 加點時間: addon.createdAt ? new Date(addon.createdAt).toLocaleString('zh-TW') : '', 付款方式: addon.paymentMethod || '', 餐點: item.name || '', 數量: Number(item.qty) || 1, 單價: Number(item.price) || 0, 小計: (Number(item.price) || 0) * (Number(item.qty) || 1), 加點單金額: Number(addon.total) || 0, 加點完整資料JSON: JSON.stringify(addon) })));
+        });
+        addSheet('訂單紀錄', orderRows);
+        addSheet('訂單餐點明細', itemRows);
+        addSheet('加點與付款紀錄', addonRows);
+        addSheet('完整訂單備份', orders.map(order => ({ 訂單鍵值: order.key, 完整資料JSON: JSON.stringify(order) })));
+        addSheet('其他設定備份', [{ 設定項目: '分類', 資料JSON: JSON.stringify(data.menuCategories || []) }, { 設定項目: '共用選項群組', 資料JSON: JSON.stringify(data.sharedOptionGroups || []) }, { 設定項目: '結帳附加選項', 資料JSON: JSON.stringify(data.checkoutOptions || []) }, { 設定項目: '公告', 資料JSON: JSON.stringify(data.marqueeData || {}) }, { 設定項目: '叫號資訊', 資料JSON: JSON.stringify(data.currentCallingNumber || {}) }]);
+        const safeName = String(name).replace(/[\/:*?"<>|]/g, '_');
+        XLSX.writeFile(wb, `${safeName}_${id}_分店備份_${new Date().toISOString().slice(0,10)}.xlsx`);
+    } catch (error) { alert('Excel 匯出失敗：' + (error?.message || error)); }
 };
 const ensureLegacyBranchMigration = async () => {
     // 舊版 Rules 沒有開放資料庫根目錄讀取，因此不可 get(root)。
@@ -1447,8 +1614,20 @@ const moveCategoryDown = (idx) => {
                         });
 
                         onValue(dbRef(db, 'shopStatus'), s => shopIsOpen.value = s.val() === true);
-                        onValue(rawDbRef(db, 'branchConfig/A/name'), s => { if (s.val()) branchNames.value = { ...branchNames.value, A: s.val() }; });
-                        onValue(rawDbRef(db, 'branchConfig/B/name'), s => { if (s.val()) branchNames.value = { ...branchNames.value, B: s.val() }; });
+                        onValue(rawDbRef(db, 'branchConfig'), s => {
+                            const raw = s.val() || {};
+                            const configs = {};
+                            const names = {};
+                            Object.entries(raw).forEach(([id, cfg]) => {
+                                if (!/^[A-Z]{1,2}$/.test(id) || !cfg || typeof cfg !== 'object' || !cfg.name) return;
+                                configs[id] = { ...cfg, name: String(cfg.name), archived: cfg.archived === true };
+                                names[id] = String(cfg.name);
+                            });
+                            if (!configs.A) configs.A = { name: 'A店', archived: false };
+                            if (!configs.B) configs.B = { name: 'B店', archived: false };
+                            branchConfigs.value = configs;
+                            branchNames.value = names;
+                        });
                         
                         onValue(dbRef(db, 'brandInfo'), s => {
                             if (s.val()) {
@@ -2727,7 +2906,7 @@ const toggleItemReady = (order, itemIndex) => {
 
             return { 
                 shopName, isLoggedIn, loginUser, loginPass, loginError, checkLogin, logout,
-                branchId, branchNames, branchName, switchBranch, 
+                branchId, branchNames, branchName, switchBranch, activeBranches, archivedBranches, showBranchManager, newBranchName, branchManagerBusy, createBranch, archiveBranch, restoreBranch, deleteBranch, editBranchName, exportBranchExcel,
                 selectedDate, isToday, formattedDateString, pendingOrders, processingOrders, historyOrders, cancelledOrders, refundOrders, markRefundGroupCompleted, getRefundRecords, getPendingRefundAmount, getPendingRefundGroups, getRefundSourceMethod, refundMethodSelections, formatRecordTime, canCompleteOrder, areAllItemsReady, cancelSelection, openCancelSelector, adjustCancelQty, confirmItemCancellation, getAddonPayments, getBaseOrderAmount, getAddonOrderAmount, getMainOrderItems, toggleAddonItemReady, deleteAddonPaymentItem,
                 dailyRevenue, cashRevenue, linePayRevenue, completedOrdersCount, reportRefundRecords, salesReport, showReport, updateStatus, exportCombinedReport, cancelRequestedOrders, approveCancellation, rejectCancellation, archiveOrder,
                 shopIsOpen, toggleShopStatus, deleteOrder, deleteHistoryOrder, deleteOrderItem, toggleItemReady,

@@ -468,7 +468,8 @@
     const app = initializeApp(window.MARKET_CONFIG.firebase);
     const db = getDatabase(app);
     const storageKey = (key) => `${key}_${branchId}`;
-    const branchId = new URLSearchParams(window.location.search).get('branch') === 'B' ? 'B' : 'A';
+    const requestedBranchId = new URLSearchParams(window.location.search).get('branch') || 'A';
+    const branchId = /^[A-Z]{1,2}$/.test(requestedBranchId) ? requestedBranchId : 'A';
     const branchRootPath = `branches/${branchId}`;
     const dbRef = (database, path) => {
         if (path === '.info/connected') return rawDbRef(database, path);
