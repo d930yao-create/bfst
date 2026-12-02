@@ -1057,46 +1057,27 @@
             };
             
             const closePickupModal = async () => {
+                // 取餐視窗是前台操作流程，資料更新失敗也不能把顧客鎖在視窗內。
+                // 訂單狀態更新只針對已知訂單 key，不讀取整個 orders 集合。
                 try {
-                    let archivedAny = false;
                     if (myOrder.value?.key && myOrder.value.status === 'done') {
                         await update(dbRef(db, `orders/${myOrder.value.key}`), {
                             status: 'archived',
                             archivedAt: serverTimestamp(),
                             pickupConfirmedBy: 'customer'
                         });
-                        archivedAny = true;
+                        myOrder.value.status = 'archived';
                     } else if (trackedNumber.value && isTrackedNumberCalled.value) {
-                        const matches = await get(query(dbRef(db, 'orders'), orderByChild('number'), equalTo(String(trackedNumber.value))));
-                        if (matches.exists()) {
-                            const updates = {};
-                            matches.forEach(child => {
-                                const order = child.val();
-                                if (order && order.status === 'done' && !order.isAddon) {
-                                    updates[`orders/${child.key}/status`] = 'archived';
-                                    updates[`orders/${child.key}/archivedAt`] = Date.now();
-                                    updates[`orders/${child.key}/pickupConfirmedBy`] = 'customer';
-                                    archivedAny = true;
-                                }
-                            });
-                            if (Object.keys(updates).length) await update(dbRef(db), updates);
-                        }
-                    }
-                    // 訂單已成功更新後，清除叫號資料屬於輔助整理；
-                    // 若此欄位因權限或網路問題無法更新，不應阻擋顧客關閉取餐視窗。
-                    if (archivedAny) {
-                        try {
-                            await update(dbRef(db), { currentCallingNumber: null });
-                        } catch (cleanupError) {
-                            console.warn('叫號資料清除失敗，訂單取餐狀態已更新：', cleanupError);
-                        }
+                        // 追蹤模式無法在前端安全地用取餐號掃描整個訂單集合；
+                        // 由顧客確認後先結束追蹤，避免集合讀取權限錯誤造成卡住。
+                        stopTracking();
                     }
                 } catch (error) {
-                    console.error('取餐狀態更新失敗', error);
-                    alert('取餐狀態更新失敗，請確認網路後再試一次。');
-                    return;
+                    console.warn('取餐狀態更新未成功，仍允許顧客關閉取餐視窗：', error);
+                } finally {
+                    showPickupModal.value = false;
+                    isTrackedNumberCalled.value = false;
                 }
-                showPickupModal.value = false;
             };
 
             const progressSteps = [
