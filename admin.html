@@ -1209,10 +1209,10 @@
 
 <script type="module">
 
-    import { createApp, ref, computed, onMounted, watch } from 'https://unpkg.com/vue@3/dist/vue.esm-browser.js';
+    import { createApp, ref, computed, onMounted, onUnmounted, watch } from 'https://unpkg.com/vue@3/dist/vue.esm-browser.js';
     
 
-    import { getDatabase, ref as rawDbRef, onValue, get, update, set, remove, push, serverTimestamp, runTransaction } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+    import { getDatabase, ref as rawDbRef, onValue, onChildAdded, onChildChanged, onChildRemoved, get, update, set, remove, push, serverTimestamp, runTransaction } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
     
 
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
@@ -1600,14 +1600,34 @@ const moveCategoryDown = (idx) => {
             const posSelectedItem = ref(null);
             const posSelections = ref({}); 
 
+            let authListenerUnsubscribers = [];
+            let authStateUnsubscribe = null;
+            let connectedUnsubscribe = null;
+            let resizeHandler = null;
+            const clearAuthListeners = () => {
+                authListenerUnsubscribers.forEach(unsubscribe => {
+                    try { if (typeof unsubscribe === 'function') unsubscribe(); } catch (error) { console.warn('解除 Firebase 監聽失敗', error); }
+                });
+                authListenerUnsubscribers = [];
+            };
+            const listenToAuthData = (path, callback, useRootRef = false) => {
+                const targetRef = useRootRef ? rawDbRef(db, path) : dbRef(db, path);
+                const unsubscribe = onValue(targetRef, callback);
+                authListenerUnsubscribers.push(unsubscribe);
+                return unsubscribe;
+            };
+
             onMounted(() => {
-                onValue(dbRef(db, '.info/connected'), (snap) => { isConnected.value = snap.val() === true; });
-                window.addEventListener('resize', () => { isDesktop.value = window.innerWidth >= 1024; });
+                connectedUnsubscribe = onValue(dbRef(db, '.info/connected'), (snap) => { isConnected.value = snap.val() === true; });
+                resizeHandler = () => { isDesktop.value = window.innerWidth >= 1024; };
+                window.addEventListener('resize', resizeHandler);
+                resizeHandler();
 
                 const now = new Date();
                 selectedDate.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
                 
-                onAuthStateChanged(auth, async (user) => {
+                authStateUnsubscribe = onAuthStateChanged(auth, async (user) => {
+                    clearAuthListeners();
                     if (user) {
                         isLoggedIn.value = true;
                         try {
@@ -1618,21 +1638,32 @@ const moveCategoryDown = (idx) => {
                             return;
                         }
                         
-                        onValue(dbRef(db, 'orders'), (snapshot) => {
-                            const data = snapshot.val();
-                            allOrders.value = [];
-                            if (data) Object.keys(data).forEach(key => allOrders.value.push({ ...data[key], key: key }));
+                        if (auth.currentUser?.uid !== user.uid) return;
+
+                        const updateOrderInList = (key, value) => {
+                            const index = allOrders.value.findIndex(order => order.key === key);
+                            if (value == null) {
+                                if (index !== -1) allOrders.value.splice(index, 1);
+                            } else {
+                                const nextOrder = { ...value, key };
+                                if (index === -1) allOrders.value.push(nextOrder);
+                                else allOrders.value.splice(index, 1, nextOrder);
+                            }
                             filterOrdersByDate();
                             updateMarqueeCount();
-                        });
-                        
-                        onValue(rawDbRef(db, 'branches/sharedImageLibrary'), s => {
+                        };
+                        const ordersRef = dbRef(db, 'orders');
+                        authListenerUnsubscribers.push(onChildAdded(ordersRef, snapshot => updateOrderInList(snapshot.key, snapshot.val())));
+                        authListenerUnsubscribers.push(onChildChanged(ordersRef, snapshot => updateOrderInList(snapshot.key, snapshot.val())));
+                        authListenerUnsubscribers.push(onChildRemoved(ordersRef, snapshot => updateOrderInList(snapshot.key, null)));
+
+                        listenToAuthData('branches/sharedImageLibrary', s => {
                             const data = s.val() || [];
                             sharedImageLibrary.value = Array.isArray(data) ? data.filter(Boolean) : Object.values(data).filter(Boolean);
-                        });
+                        }, true);
 
-                        onValue(dbRef(db, 'shopStatus'), s => shopIsOpen.value = s.val() === true);
-                        onValue(rawDbRef(db, 'branchConfig'), s => {
+                        listenToAuthData('shopStatus', s => shopIsOpen.value = s.val() === true);
+                        listenToAuthData('branchConfig', s => {
                             const raw = s.val() || {};
                             const configs = {};
                             const names = {};
@@ -1645,19 +1676,19 @@ const moveCategoryDown = (idx) => {
                             });
                             branchConfigs.value = configs;
                             branchNames.value = names;
-                        });
+                        }, true);
                         
-                        onValue(dbRef(db, 'brandInfo'), s => {
+                        listenToAuthData('brandInfo', s => {
                             if (s.val()) {
                                 brandSettings.value = { ...brandSettings.value, ...s.val() };
                                 shopName.value = s.val().name || window.MARKET_CONFIG.shopName;
                             }
                         });
 
-                        onValue(dbRef(db, 'menuCategories'), s => menuCategories.value = s.val() || []);
-                        onValue(dbRef(db, 'sharedOptionGroups'), s => sharedOptionGroups.value = s.val() || []);
+                        listenToAuthData('menuCategories', s => menuCategories.value = s.val() || []);
+                        listenToAuthData('sharedOptionGroups', s => sharedOptionGroups.value = s.val() || []);
   
-                        onValue(dbRef(db, 'checkoutOptions'), s => {
+                        listenToAuthData('checkoutOptions', s => {
                             const rawData = s.val() || [];
                             const validData = Array.isArray(rawData) ? rawData.filter(opt => opt) : Object.values(rawData).filter(opt => opt);
                             
@@ -1677,7 +1708,7 @@ const moveCategoryDown = (idx) => {
                             });
                             checkoutGroups.value = Array.from(grouped.values());
                         });
-                        onValue(dbRef(db, 'menu'), s => {
+                        listenToAuthData('menu', s => {
                             const data = s.val();
                             if (data) {
                                 menuSettings.value = data.map(item => ({
@@ -1689,11 +1720,23 @@ const moveCategoryDown = (idx) => {
                                 }));
                             }
                         });
-                        onValue(dbRef(db, 'marqueeData'), s => {
-                            if (s.val()) { marqueeSettings.value.text = s.val().text || ''; marqueeSettings.value.showCount = s.val().showCount || false; }
+                        listenToAuthData('marqueeData', s => {
+                            if (s.val()) { marqueeSettings.value.text = s.val().text || ''; marqueeSettings.value.showCount = s.val().showCount || false; updateMarqueeCount(); } else { marqueeSettings.value.showCount = false; updateMarqueeCount(); }
                         });
-                    } else { isLoggedIn.value = false; }
+                    } else {
+                        isLoggedIn.value = false;
+                        clearAuthListeners();
+                    }
                 });
+            });
+
+            onUnmounted(() => {
+                clearAuthListeners();
+                if (typeof authStateUnsubscribe === 'function') authStateUnsubscribe();
+                if (typeof connectedUnsubscribe === 'function') connectedUnsubscribe();
+                if (resizeHandler) window.removeEventListener('resize', resizeHandler);
+                if (marqueeCountTimer) clearTimeout(marqueeCountTimer);
+                if (orderFilterTimer) clearTimeout(orderFilterTimer);
             });
 
             const checkLogin = () => { 
@@ -1760,7 +1803,27 @@ const moveCategoryDown = (idx) => {
                 const todayOrders = allOrders.value.filter(order => order.dateString === `${new Date().getFullYear()}/${(new Date().getMonth()+1).toString().padStart(2,'0')}/${new Date().getDate().toString().padStart(2,'0')}`);
                 return todayOrders.filter(o => o.status === 'paid' || o.status === 'cancel_requested').length;
             });
-            const updateMarqueeCount = () => { if (marqueeSettings.value.showCount) update(dbRef(db), { 'marqueeData/count': waitingOrdersCount.value }); };
+            let lastMarqueeCountWritten = null;
+            let marqueeCountTimer = null;
+            const updateMarqueeCount = () => {
+                if (!marqueeSettings.value.showCount) {
+                    lastMarqueeCountWritten = null;
+                    if (marqueeCountTimer) clearTimeout(marqueeCountTimer);
+                    marqueeCountTimer = null;
+                    return;
+                }
+                if (marqueeCountTimer) clearTimeout(marqueeCountTimer);
+                marqueeCountTimer = setTimeout(() => {
+                    marqueeCountTimer = null;
+                    const count = waitingOrdersCount.value;
+                    if (count === lastMarqueeCountWritten) return;
+                    lastMarqueeCountWritten = count;
+                    update(dbRef(db), { 'marqueeData/count': count }).catch(error => {
+                        lastMarqueeCountWritten = null;
+                        console.warn('更新公告訂單數量失敗', error);
+                    });
+                }, 350);
+            };
 
 const copyMenuFromA = async () => {
     if (branchId !== 'B') return;
@@ -2284,7 +2347,15 @@ if (menuItem && menuItem.stock !== null && menuItem.stock !== '' && menuItem.sto
 
             const updateOrderNote = (order) => { update(dbRef(db), { [`orders/${order.key}/note`]: order.note || '' }); };
             const toggleShopStatus = () => { const next = !shopIsOpen.value; update(rawDbRef(db), { [`branches/${branchId}/shopStatus`]: next, [`branchConfig/${branchId}/shopStatus`]: next }); };
-            const filterOrdersByDate = () => { filteredOrders.value = allOrders.value.filter(order => order.dateString === selectedDate.value.replace(/-/g, '/')); };
+            let orderFilterTimer = null;
+            const filterOrdersByDate = () => {
+                if (orderFilterTimer) clearTimeout(orderFilterTimer);
+                orderFilterTimer = setTimeout(() => {
+                    orderFilterTimer = null;
+                    const dateString = selectedDate.value.replace(/-/g, '/');
+                    filteredOrders.value = allOrders.value.filter(order => order.dateString === dateString);
+                }, 40);
+            };
 
             const addCategory = () => {
                 if (newCategory.value.trim() && !menuCategories.value.includes(newCategory.value.trim())) {
