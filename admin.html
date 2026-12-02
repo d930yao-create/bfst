@@ -336,12 +336,12 @@
                             </div>
                             <div v-if="isToday" class="mt-2 pt-2 border-t border-red-100" @click.stop>
                                 <button
-                                    @click.stop.prevent="updateStatus(order, 'done')"
+                                    @click.stop.prevent="updateStatus(order, isCancellationReady(order) ? 'cancelled' : 'done')"
                                     class="w-full min-h-[44px] rounded-lg bg-primary text-white text-sm font-bold shadow-sm hover:brightness-95 active:scale-[0.99] transition-all flex items-center justify-center gap-2"
                                     :disabled="!canCompleteOrder(order)"
                                     :class="!canCompleteOrder(order) ? 'opacity-40 cursor-not-allowed' : ''">
-                                    <span class="material-icons-round text-base">campaign</span>
-                                    {{ getPendingRefundAmount(order) > 0 ? '退款尚未完成，暫不可出餐結案' : (order.status === 'cancel_requested' ? '請先處理取消申請' : '叫號並結案・整筆出餐') }}
+                                    <span class="material-icons-round text-base">{{ isCancellationReady(order) ? 'check_circle' : 'campaign' }}</span>
+                                    {{ getPendingRefundAmount(order) > 0 ? '退款尚未完成，暫不可結案' : (isCancellationReady(order) ? '確認取消' : (order.status === 'cancel_requested' ? '請先處理取消申請' : '叫號並結案・整筆出餐')) }}
                                 </button>
                             </div>
                         </div>
@@ -2433,6 +2433,10 @@ const removeMenuItem = (item) => {
                 return mainItems.length + Object.values(order?.addonPayments || {}).reduce((n,p)=>n+(p.items||[]).length,0) > 0 && mainReady && addonReady;
             };
             const canCompleteOrder = (order) => order?.status === 'paid' && getPendingRefundAmount(order) === 0;
+            const isCancellationReady = (order) => order?.status === 'paid'
+                && order.cancelAllRequested === true
+                && getPendingRefundAmount(order) === 0
+                && countRemainingOrderItems(order) === 0;
             const openCancelSelector = (order, source, index, addonKey = null) => {
                 const item = source === 'addon' ? order?.addonPayments?.[addonKey]?.items?.[index] : order?.items?.[index];
                 if (!item) return;
@@ -2662,12 +2666,11 @@ ${itemSummary || '取消品項'}
                         current.refundStatus = pending > 0 ? 'pending' : 'completed';
                         current.lastRefundCompletedAt = completedAt;
                         const remainingCount = countRemainingOrderItems(current);
-                        if (current.cancelAllRequested === true && pending === 0 && remainingCount === 0) {
-                            current.status = 'cancelled';
-                            current.cancelledAt = completedAt;
-                        } else if (remainingCount > 0 && current.cancelAllRequested === true) {
+                        if (remainingCount > 0 && current.cancelAllRequested === true) {
                             current.cancelAllRequested = false;
                         }
+                        // 退款全部完成後先保留在後台，等待人員按「確認取消」；
+                        // 不自動結案，避免前台與後台操作狀態不同步。
                         return current;
                     });
                     if (!result.committed) {
@@ -2681,6 +2684,26 @@ ${itemSummary || '取消品項'}
             const updateStatus = async (order, newStatus, paymentMethod = null) => {
                 if (!isToday.value && newStatus !== 'archived') return;
                 const selectedMethod = paymentMethod || order.paymentMethod || '現金';
+
+                if (newStatus === 'cancelled') {
+                    const freshSnap = await get(dbRef(db, `orders/${order.key}`));
+                    const freshOrder = freshSnap.val();
+                    if (!freshOrder || freshOrder.status !== 'paid') { alert('訂單狀態已變更，請重新確認。'); return; }
+                    if (getPendingRefundAmount(freshOrder) > 0) { alert('退款尚未全部完成，暫時不能確認取消。'); return; }
+                    if (freshOrder.cancelAllRequested !== true || countRemainingOrderItems(freshOrder) !== 0) {
+                        alert('這筆訂單尚未完成整筆取消流程，無法確認取消。'); return;
+                    }
+                    if (!confirm(`確認取消訂單 #${freshOrder.number}？此操作不會叫號，顧客端將顯示訂單已取消。`)) return;
+                    const cancelLock = await runTransaction(dbRef(db, `orders/${order.key}`), current => {
+                        if (!current || current.status !== 'paid' || current.cancelAllRequested !== true) return;
+                        if (getPendingRefundAmount(current) > 0 || countRemainingOrderItems(current) !== 0) return;
+                        return { ...current, status: 'cancelled', cancelledAt: Date.now(), cancellationCompletedAt: Date.now() };
+                    });
+                    if (!cancelLock.committed) { alert('訂單資料已更新，請重新確認取消狀態。'); return; }
+                    const callingSnap = await get(dbRef(db, 'currentCallingNumber'));
+                    if (String(callingSnap.val()) === String(freshOrder.number)) await set(dbRef(db, 'currentCallingNumber'), null);
+                    return;
+                }
 
                 if (newStatus === 'done') {
                     const freshSnap = await get(dbRef(db, `orders/${order.key}`));
