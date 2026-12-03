@@ -3033,12 +3033,23 @@ ${itemSummary || '取消品項'}
                         current.refundStatus = pending > 0 ? 'pending' : 'completed';
                         current.lastRefundCompletedAt = completedAt;
                         const remainingCount = countRemainingOrderItems(current);
-                        if (remainingCount > 0 && current.cancelAllRequested === true) {
-                            current.cancelAllRequested = false;
-                        }
                         const stillPending = records.some(record => record.status !== 'completed');
+                        const hasFullCancellation = current.cancelAllRequested === true || records.some(record => record.fullCancellation === true);
                         const completedNet = Math.max(0, getBaseOrderAmount(current) + getAddonOrderAmount(current) - records.filter(record => record.status === 'completed').reduce((sum, record) => sum + (Number(record.amount) || 0), 0));
-                        if (remainingCount === 0 && !stillPending && completedNet <= 0.001) {
+
+                        // 整筆取消：原始餐點與付款明細必須保留作為歷史紀錄；
+                        // 所有退款群組完成後直接結束訂單，不可要求把原始 items 刪空。
+                        if (hasFullCancellation && !stillPending) {
+                            if (current.status === 'done' || current.status === 'archived') {
+                                current.servedStatusBeforeCancellation = current.status;
+                                current.wasServedBeforeCancellation = true;
+                            }
+                            current.status = 'cancelled';
+                            current.cancelAllRequested = true;
+                            current.cancelledAt = completedAt;
+                            current.cancellationCompletedAt = completedAt;
+                            current.fullyRefundedAt = completedAt;
+                        } else if (remainingCount === 0 && !stillPending && completedNet <= 0.001) {
                             if (current.status === 'done' || current.status === 'archived') {
                                 current.servedStatusBeforeCancellation = current.status;
                                 current.wasServedBeforeCancellation = true;
