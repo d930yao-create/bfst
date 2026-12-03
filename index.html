@@ -384,7 +384,7 @@
         <button @click="isTrackingMode=false" class="absolute top-6 right-6 text-stone-400 p-2"><span class="material-icons-round text-4xl">close</span></button>
         <h2 class="text-3xl font-bold text-stone-800 mb-2 serif">輸入領餐號碼</h2>
         <p class="text-stone-400 text-base mb-8">櫃台點餐的客人，請輸入取餐號碼</p>
-        <input type="tel" maxlength="5" v-model="tempTrackInput" @input="trackError=''" placeholder="888" 
+        <input type="tel" maxlength="12" v-model="tempTrackInput" @input="trackError=''" placeholder="888" 
     class="w-full text-center text-8xl font-bold text-brick border-b-4 border-stone-100 focus:border-brick outline-none py-6 mb-2 bg-transparent serif placeholder-stone-200 h-40">
         <p v-if="trackError" class="text-brick font-bold mb-6 h-6 animate-[fadeIn_0.3s_ease-out]">{{ trackError }}</p>
         <div v-else class="h-6 mb-6"></div>
@@ -843,13 +843,97 @@
                 cart.value = {}; 
             };
 
-            const cancelAddon = () => {
-                if(confirm('確定要取消這次的加點嗎？')) {
-                    if (myAddonOrder.value && myAddonOrder.value.key) {
-                        remove(dbRef(db, `orders/${myAddonOrder.value.key}`));
+            // 同分店依序尋找可用取餐號碼；只查詢精確號碼，不讀取整份顧客訂單清單。
+            const allocatePickupNumber = async (suffix) => {
+                const today = new Date();
+                const todayStr = `${today.getFullYear()}/${(today.getMonth()+1).toString().padStart(2,'0')}/${today.getDate().toString().padStart(2,'0')}`;
+                const ordersRef = dbRef(db, 'orders');
+                for (let index = -1; index < 10000; index++) {
+                    const candidate = index === -1 ? suffix : `${suffix}${index}`;
+                    const snapshot = await get(query(ordersRef, orderByChild('number'), equalTo(candidate)));
+                    let occupied = false;
+                    if (snapshot.exists()) {
+                        snapshot.forEach(child => {
+                            const order = child.val();
+                            if (order?.dateString === todayStr && !['cancelled', 'archived'].includes(order?.status) && !order?.isAddon) occupied = true;
+                        });
                     }
+                    if (!occupied) return candidate;
+                }
+                throw new Error('目前無法分配取餐號碼，請洽店員協助。');
+            };
+
+            const isFirebasePermissionDenied = (error) => error?.code === 'PERMISSION_DENIED' || /permission.?denied|insufficient permission/i.test(String(error?.message || error));
+
+            // 顧客端送單時使用交易扣庫存；無庫存限制的商品不變動。
+            const adjustCustomerStock = async (items, direction) => {
+                const quantities = {};
+                (items || []).forEach(item => {
+                    if (item?.id === undefined || item?.id === null) return;
+                    const id = String(item.id);
+                    quantities[id] = (quantities[id] || 0) + Math.max(0, Number(item.qty) || 0);
+                });
+                if (!Object.keys(quantities).length) return true;
+                const result = await runTransaction(dbRef(db, 'menu'), currentMenu => {
+                    if (!currentMenu) return currentMenu;
+                    const isArray = Array.isArray(currentMenu);
+                    const entries = isArray ? currentMenu.map(item => item && ({ ...item })) : Object.entries(currentMenu).map(([key, value]) => value && ({ ...value, __dbKey: key }));
+                    for (const [id, qty] of Object.entries(quantities)) {
+                        const item = entries.find(entry => entry && String(entry.id) === id);
+                        if (!item || item.stock === null || item.stock === undefined || item.stock === '') continue;
+                        const stock = Number(item.stock);
+                        if (!Number.isFinite(stock)) continue;
+                        if (direction < 0 && stock < qty) return;
+                    }
+                    for (const [id, qty] of Object.entries(quantities)) {
+                        const item = entries.find(entry => entry && String(entry.id) === id);
+                        if (!item || item.stock === null || item.stock === undefined || item.stock === '') continue;
+                        const stock = Number(item.stock);
+                        if (!Number.isFinite(stock)) continue;
+                        item.stock = Math.max(0, stock + direction * qty);
+                        if (direction < 0 && item.stock <= 0) {
+                            if (item.active !== false) item.stockAutoDisabled = true;
+                            item.active = false;
+                        } else if (direction > 0 && item.stock > 0 && item.stockAutoDisabled) {
+                            item.active = true;
+                            delete item.stockAutoDisabled;
+                        }
+                    }
+                    if (isArray) return entries;
+                    const rebuilt = { ...currentMenu };
+                    entries.forEach(item => {
+                        if (item?.__dbKey !== undefined) {
+                            const { __dbKey, ...cleanItem } = item;
+                            rebuilt[__dbKey] = cleanItem;
+                        }
+                    });
+                    return rebuilt;
+                });
+                return result.committed;
+            };
+
+            const cancelAddon = async () => {
+                if (!myAddonOrder.value?.key || myAddonOrder.value.status !== 'pending') return;
+                if (!confirm('確定要取消這次的加點嗎？取消後會一併補回已扣除的庫存。')) return;
+                const addonKey = myAddonOrder.value.key;
+                let restored = false;
+                try {
+                    const freshSnap = await get(dbRef(db, `orders/${addonKey}`));
+                    const freshOrder = freshSnap.val();
+                    if (!freshOrder || freshOrder.status !== 'pending') { alert('加點單狀態已更新，請重新整理確認。'); return; }
+                    if (freshOrder.stockDeducted === true && !freshOrder.stockRestored) {
+                        const ok = await adjustCustomerStock(freshOrder.items || [], 1);
+                        if (!ok) { alert('庫存回補失敗，這筆加點單尚未取消。'); return; }
+                        restored = true;
+                    }
+                    await remove(dbRef(db, `orders/${addonKey}`));
                     myAddonOrder.value = null;
                     localStorage.removeItem(storageKey('jiantou_addon_key'));
+                } catch (error) {
+                    if (restored) {
+                        try { await adjustCustomerStock(myAddonOrder.value?.items || [], -1); } catch (rollbackError) { console.error('加點取消庫存回復失敗', rollbackError); }
+                    }
+                    alert('取消加點失敗，請確認網路後再試一次。' + (error?.message ? `\n${error.message}` : ''));
                 }
             };
 
@@ -857,19 +941,22 @@
                 let finalNumber = '';
                 const ordersRef = dbRef(db, 'orders');
 
-                if (!isAppending.value) {
-                    const suffixStr = phoneSuffix.value ? phoneSuffix.value.toString().trim() : '';
-                    if (suffixStr.length < 3 || suffixStr.length > 5) {
-                        alert('為了方便取餐，請輸入手機「末三碼」或「末四碼」喔！');
-                        return;
-                    }
-
-                    // 送單頁不讀取整份訂單清單，避免公開讀取顧客訂單資料；取餐號碼沿用顧客輸入。
-                    finalNumber = suffixStr;
+                const suffixStr = phoneSuffix.value ? phoneSuffix.value.toString().trim() : '';
+                if (!isAppending.value && (suffixStr.length < 3 || suffixStr.length > 5)) {
+                    alert('為了方便取餐，請輸入手機「末三碼」或「末四碼」喔！');
+                    return;
                 }
-
                 if (isSubmitting.value) return;
                 isSubmitting.value = true;
+                if (!isAppending.value) {
+                    try {
+                        finalNumber = await allocatePickupNumber(suffixStr);
+                    } catch (error) {
+                        isSubmitting.value = false;
+                        alert('取餐號碼確認失敗，請稍後再試。' + (error?.message ? `\n${error.message}` : ''));
+                        return;
+                    }
+                }
                             
                 const audio = document.getElementById('pickupSound');
                 if (audio) { audio.volume = 0; audio.play().then(() => { audio.pause(); audio.currentTime = 0; }).catch(() => {}); }
@@ -879,7 +966,6 @@
                     const cItem = cart.value[cartKey];
                     newCartItems.push({ id: cItem.item.id, name: cItem.item.name, price: cItem.price, qty: cItem.qty, options: cItem.options });
                 }
-                // 顧客送出訂單時先不扣庫存；由店員確認收款、進入製作中時才統一扣庫存。
                 
                 const now = new Date();
                 const timeString = `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`;
@@ -889,10 +975,24 @@
                 }).filter(o => o);
 
                 if (isAppending.value && myOrder.value && myOrder.value.key) {
+                    let addonStockDeducted = false;
+                    try {
+                        const stockOk = await adjustCustomerStock(newCartItems, -1);
+                        if (!stockOk) { isSubmitting.value = false; alert('部分餐點庫存不足，請返回調整購物車。'); return; }
+                        addonStockDeducted = true;
+                    } catch (error) {
+                        if (isFirebasePermissionDenied(error)) {
+                            console.warn('目前 Firebase Rules 不允許顧客端更新菜單庫存，將保留舊流程由後台收款時扣庫存。', error);
+                        } else {
+                            isSubmitting.value = false;
+                            alert('庫存更新失敗，這次加點尚未送出。請確認網路或聯絡店家。' + (error?.message ? `\n${error.message}` : ''));
+                            return;
+                        }
+                    }
                     const addonData = {
                         branchId, branchName: brandInfo.value.name,
                         number: myOrder.value.number, parentKey: myOrder.value.key, isAddon: true, items: newCartItems,
-                        checkoutOptions: chosenCheckoutOptions, total: finalTotal.value, status: 'pending', stockDeducted: false,
+                        checkoutOptions: chosenCheckoutOptions, total: finalTotal.value, status: 'pending', stockDeducted: addonStockDeducted,
                         createdAt: serverTimestamp(), timeString: timeString, dateString: dateString
                     };
                     const newRef = push(ordersRef);
@@ -900,8 +1000,12 @@
                         await set(newRef, addonData);
                     } catch (error) {
                         console.error('加點訂單寫入 Firebase 失敗：', error);
+                        if (addonStockDeducted) {
+                            try { await adjustCustomerStock(newCartItems, 1); }
+                            catch (rollbackError) { console.error('加點送單失敗後庫存回補失敗：', rollbackError); }
+                        }
                         isSubmitting.value = false;
-                        alert('加點單送出失敗，資料尚未成功存入，購物車已保留。請確認網路後再試一次。\n錯誤：' + (error?.message || error));
+                        alert('加點單送出失敗，資料尚未成功存入，購物車已保留。系統已嘗試回補庫存，請確認網路後再試一次。\n錯誤：' + (error?.message || error));
                         return;
                     }
                     localStorage.setItem(storageKey('jiantou_addon_key'), newRef.key);
@@ -915,6 +1019,21 @@
                     return; 
                 }
                 
+                let mainStockDeducted = false;
+                try {
+                    const stockOk = await adjustCustomerStock(newCartItems, -1);
+                    if (!stockOk) { isSubmitting.value = false; alert('部分餐點庫存不足，請返回調整購物車。'); return; }
+                    mainStockDeducted = true;
+                } catch (error) {
+                    if (isFirebasePermissionDenied(error)) {
+                        console.warn('目前 Firebase Rules 不允許顧客端更新菜單庫存，將保留舊流程由後台收款時扣庫存。', error);
+                    } else {
+                        isSubmitting.value = false;
+                        alert('庫存更新失敗，訂單尚未送出。請確認網路或聯絡店家。' + (error?.message ? `\n${error.message}` : ''));
+                        return;
+                    }
+                }
+
                 const newOrderData = {
                     branchId, branchName: brandInfo.value.name,
                     number: finalNumber, 
@@ -922,7 +1041,7 @@
                     checkoutOptions: chosenCheckoutOptions, 
                     total: finalTotal.value,                
                     status: 'pending',
-                    stockDeducted: false,
+                    stockDeducted: mainStockDeducted,
                     createdAt: serverTimestamp(), 
                     timeString: timeString, 
                     dateString: dateString
@@ -933,8 +1052,12 @@
                     await set(newRef, newOrderData);
                 } catch (error) {
                     console.error('訂單寫入 Firebase 失敗：', error);
+                    if (mainStockDeducted) {
+                        try { await adjustCustomerStock(newCartItems, 1); }
+                        catch (rollbackError) { console.error('送單失敗後庫存回補失敗：', rollbackError); }
+                    }
                     isSubmitting.value = false;
-                    alert('訂單送出失敗，資料尚未成功存入，購物車已保留。請確認網路或聯絡店家。\n錯誤：' + (error?.message || error));
+                    alert('訂單送出失敗，資料尚未成功存入，系統已嘗試回補庫存。請確認網路或聯絡店家。\n錯誤：' + (error?.message || error));
                     return;
                 }
                 localStorage.setItem(storageKey('jiantou_order_key'), newRef.key);
@@ -983,15 +1106,28 @@
 
             const cancelOrder = async () => {
                 if (!myOrder.value?.key || myOrder.value.status !== 'pending') return;
-                if (confirm('確定要直接取消這筆尚未付款的訂單嗎？取消後將直接移除訂單。')) {
-                    try {
-                        await remove(dbRef(db, `orders/${myOrder.value.key}`));
-                        myOrder.value = null;
-                        localStorage.removeItem(storageKey('jiantou_order_key'));
-                        hasEnteredShop.value = false;
-                    } catch (error) {
-                        alert('取消訂單失敗，請確認網路後再試一次。');
+                if (!confirm('確定要直接取消這筆尚未付款的訂單嗎？已扣除的庫存會一併補回。')) return;
+                const orderKey = myOrder.value.key;
+                let restored = false;
+                try {
+                    const freshSnap = await get(dbRef(db, `orders/${orderKey}`));
+                    const freshOrder = freshSnap.val();
+                    if (!freshOrder || freshOrder.status !== 'pending') { alert('訂單狀態已更新，請重新整理確認。'); return; }
+                    if (freshOrder.stockDeducted === true && !freshOrder.stockRestored) {
+                        const ok = await adjustCustomerStock(freshOrder.items || [], 1);
+                        if (!ok) { alert('庫存回補失敗，訂單尚未取消。'); return; }
+                        restored = true;
                     }
+                    await remove(dbRef(db, `orders/${orderKey}`));
+                    myOrder.value = null;
+                    localStorage.removeItem(storageKey('jiantou_order_key'));
+                    hasEnteredShop.value = false;
+                } catch (error) {
+                    if (restored) {
+                        try { await adjustCustomerStock(myOrder.value?.items || [], -1); }
+                        catch (rollbackError) { console.error('取消訂單失敗後庫存回復失敗', rollbackError); }
+                    }
+                    alert('取消訂單失敗，請確認網路後再試一次。' + (error?.message ? `\n${error.message}` : ''));
                 }
             };
 
