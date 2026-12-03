@@ -276,11 +276,11 @@
                                             <span class="material-icons-round text-base">delete_outline</span>
                                         </button>
                                     </div>
-                                </div>
-                                <div v-if="cancelSelection[order.key] && cancelSelection[order.key].source === 'checkout' && cancelSelection[order.key].index === oIdx" class="mt-1 p-2 rounded-lg bg-orange-50 border border-orange-200" @click.stop>
-                                    <div class="flex justify-between items-center gap-2">
-                                        <span class="text-xs font-bold text-orange-800">取消 {{ opt.name }}（$ {{ Number(opt.price || 0).toLocaleString('zh-TW') }}）</span>
-                                        <div class="flex gap-1"><button @click="cancelSelection[order.key]=null" class="px-2 py-1.5 text-xs rounded-md bg-white border">返回</button><button @click="confirmItemCancellation(order)" class="px-3 py-1.5 text-xs rounded-md bg-red-600 text-white font-bold">確認取消</button></div>
+                                    <div v-if="cancelSelection[order.key] && cancelSelection[order.key].source === 'checkout' && cancelSelection[order.key].index === oIdx" class="mt-1 p-2 rounded-lg bg-orange-50 border border-orange-200" @click.stop>
+                                        <div class="flex justify-between items-center gap-2">
+                                            <span class="text-xs font-bold text-orange-800">取消 {{ opt.name }}（$ {{ Number(opt.price || 0).toLocaleString('zh-TW') }}）</span>
+                                            <div class="flex gap-1"><button @click="cancelSelection[order.key]=null" class="px-2 py-1.5 text-xs rounded-md bg-white border">返回</button><button @click="confirmItemCancellation(order)" class="px-3 py-1.5 text-xs rounded-md bg-red-600 text-white font-bold">確認取消</button></div>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -1964,7 +1964,7 @@ const saveFrontEndSettings = async () => {
 const salesReport = computed(() => {
     const reportMap = {};
     validOrders.value.filter(o => (Number(o.total) || 0) > 0).forEach(order => {
-        order.items.forEach(item => {
+        (Array.isArray(order.items) ? order.items : []).forEach(item => {
             const baseName = item.name.replace(' [加點]', '').trim();
             const optText = (item.options && item.options.length) ? item.options.join(', ') : '基本 / 原味';
 
@@ -2010,7 +2010,7 @@ const salesReport = computed(() => {
             const preparationStats = computed(() => {
                 const stats = {};
                 processingOrders.value.forEach(order => {
-                    order.items.forEach(item => {
+                    (Array.isArray(order.items) ? order.items : []).forEach(item => {
                         if (!item.ready) {
                             const remainingQty = item.qty - (item.readyQty || 0);
                             if (remainingQty > 0) {
@@ -2850,7 +2850,7 @@ ${itemSummary || '取消品項'}
                     const parent = filteredOrders.value.find(o => o.key === order.parentKey);
                     if (parent) {
                         const mergedItems = [...(parent.items || [])];
-                        order.items.forEach((item, addonItemIndex) => { mergedItems.push({ ...item, name: item.name + ' [加點]', ready: false, readyQty: 0, addonPaymentKey: order.key, addonItemIndex }); });
+                        (Array.isArray(order.items) ? order.items : []).forEach((item, addonItemIndex) => { mergedItems.push({ ...item, name: (item.name || '未命名餐點') + ' [加點]', ready: false, readyQty: 0, addonPaymentKey: order.key, addonItemIndex }); });
                         const updates = {};
                         updates[`orders/${parent.key}/items`] = mergedItems;
                         updates[`orders/${parent.key}/baseTotal`] = parent.baseTotal !== undefined ? Number(parent.baseTotal) : (Number(parent.total) || 0);
