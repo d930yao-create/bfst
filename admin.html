@@ -2600,12 +2600,78 @@ const removeMenuItem = (item) => {
                 try {
                     const freshSnap = await get(dbRef(db, `orders/${order.key}`));
                     const freshOrder = freshSnap.val();
-                    if (!freshOrder || !['paid', 'cancel_requested', 'done', 'archived'].includes(freshOrder.status)) {
-                        alert('訂單狀態已更新，請重新整理後再操作。');
+                    if (!freshOrder) {
+                        alert('找不到這筆訂單，請重新整理後再操作。');
                         return;
                     }
 
                     const isAddon = selection.source === 'addon';
+
+                    // 待結帳品項尚未付款，不建立退款紀錄，也不回補庫存；
+                    // 直接從待付款訂單移除品項，並同步調整金額。
+                    if (freshOrder.status === 'pending') {
+                        const pendingItems = Array.isArray(freshOrder.items) ? freshOrder.items : [];
+                        const pendingIndex = selection.itemUid
+                            ? pendingItems.findIndex(i => i.uid === selection.itemUid)
+                            : Number(selection.index);
+                        const pendingItem = pendingItems[pendingIndex];
+                        const pendingMatches = pendingItem && (selection.itemUid
+                            ? pendingItem.uid === selection.itemUid
+                            : pendingItem.name === selection.itemName && Number(pendingItem.price || 0) === Number(selection.itemPrice || 0));
+                        if (!pendingMatches) {
+                            alert('這筆待結帳餐點資料已更新，請重新選取後再取消。');
+                            return;
+                        }
+
+                        const pendingQty = Number(selection.qty);
+                        const availableQty = Number(pendingItem.qty) || 0;
+                        if (!Number.isInteger(pendingQty) || pendingQty < 1 || pendingQty > availableQty) {
+                            alert('取消份數已超過目前數量，請重新選取。');
+                            return;
+                        }
+
+                        const pendingAmount = Math.max(0, (Number(pendingItem.price) || 0) * pendingQty);
+                        if (!confirm(`確認從待結帳訂單移除「${pendingItem.name || '餐點'} ×${pendingQty}」？\n本次不涉及退款，訂單金額將同步調整 $${pendingAmount.toLocaleString('zh-TW')}。`)) return;
+
+                        const pendingResult = await runTransaction(dbRef(db, `orders/${order.key}`), current => {
+                            if (!current || current.status !== 'pending') return;
+                            const items = Array.isArray(current.items) ? current.items.map(i => ({ ...i })) : [];
+                            const idx = selection.itemUid
+                                ? items.findIndex(i => i.uid === selection.itemUid)
+                                : pendingIndex;
+                            const item = items[idx];
+                            if (!item || Number(item.qty || 0) < pendingQty) return;
+                            if (selection.itemUid && item.uid !== selection.itemUid) return;
+                            if (!selection.itemUid && (item.name !== selection.itemName || Number(item.price || 0) !== Number(selection.itemPrice || 0))) return;
+
+                            if (pendingQty >= Number(item.qty || 0)) items.splice(idx, 1);
+                            else items[idx].qty = Number(item.qty) - pendingQty;
+
+                            current.items = items;
+                            current.total = Math.max(0, (Number(current.total) || 0) - pendingAmount);
+                            if (current.baseTotal !== undefined) {
+                                current.baseTotal = Math.max(0, (Number(current.baseTotal) || 0) - pendingAmount);
+                            }
+                            if (items.length === 0 && !(current.checkoutOptions || []).length) {
+                                current.status = 'cancelled';
+                                current.cancelledAt = Date.now();
+                                current.cancelReason = '待結帳品項由後台移除';
+                            }
+                            return current;
+                        });
+
+                        if (!pendingResult.committed) {
+                            alert('待結帳訂單資料已更新，取消未完成。請重新整理後再試。');
+                            return;
+                        }
+                        cancelSelection.value = { ...cancelSelection.value, [order.key]: null };
+                        return;
+                    }
+
+                    if (!['paid', 'cancel_requested', 'done', 'archived'].includes(freshOrder.status)) {
+                        alert('訂單狀態已更新，請重新整理後再操作。');
+                        return;
+                    }
                     const addonKey = selection.addonKey || null;
                     const sourceItems = isAddon ? (freshOrder.addonPayments?.[addonKey]?.items || []) : (freshOrder.items || []);
                     const selectedIndex = selection.itemUid
@@ -2994,7 +3060,6 @@ ${itemSummary || '取消品項'}
                         updates[`orders/${parent.key}/items`] = mergedItems;
                         updates[`orders/${parent.key}/baseTotal`] = parent.baseTotal !== undefined ? Number(parent.baseTotal) : (Number(parent.total) || 0);
                         updates[`orders/${parent.key}/total`] = (Number(parent.total) || 0) + (Number(order.total) || 0);
-                        if (order.adminNote) updates[`orders/${parent.key}/adminNote`] = parent.adminNote;
                         updates[`orders/${parent.key}/addonPayments/${order.key}`] = { paymentMethod: selectedMethod, amount: Number(order.total) || 0, items: order.items || [], checkoutOptions: order.checkoutOptions || [], timeString: order.timeString || '', paidAt: Date.now() };
                         updates[`orders/${parent.key}/stockDeducted`] = true;
                         if (parent.status === 'done') updates[`orders/${parent.key}/status`] = 'paid';
