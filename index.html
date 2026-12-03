@@ -236,7 +236,7 @@
                 </div>
 
                 <div v-if="myOrder" class="mb-5 rounded-2xl border border-stone-100 bg-white p-4 shadow-sm">
-                    <div class="rounded-xl p-4 text-center mb-4" :class="getStatusPanelClass(myOrder.status)">
+                    <div class="rounded-xl p-4 text-left mb-4" :class="getStatusPanelClass(myOrder.status)">
                         <span class="material-icons-round text-3xl mb-1">{{ getStatusIcon(myOrder.status) }}</span>
                         <p class="text-xl font-bold">{{ getStatusText(myOrder.status) }}</p>
                         <p class="text-xs mt-1 opacity-80">{{ getStatusDescription(myOrder.status) }}</p>
@@ -263,11 +263,11 @@
                     <p class="text-sm text-orange-600 mb-3 relative z-10">請至櫃檯支付加點金額 <span class="font-bold text-brick text-base">${{ myAddonOrder.total }}</span></p>
                     <button @click="cancelAddon" class="px-4 py-2 bg-white text-orange-500 rounded-lg text-xs font-bold shadow-sm border border-orange-100 active:scale-95 transition-transform relative z-10">取消加點</button>
                 </div>
-                <div v-if="myOrder?.status === 'pending'" class="text-center p-5 bg-stone-100 rounded-xl text-stone-500 text-sm mb-6">
+                <div v-if="myOrder?.status === 'pending'" class="text-left p-5 bg-stone-100 rounded-xl text-stone-500 text-sm mb-6">
                     請至攤位現場付款，店員確認收款後就會開始製作 ♡<br>
                     <button @click="cancelOrder" class="mt-3 px-4 py-2 text-xs text-stone-500 border border-stone-300 rounded-full bg-white">直接取消訂單</button>
                 </div>
-                <div v-if="myOrder?.status === 'paid'" class="text-center p-4 bg-amber-50 rounded-xl border border-amber-100 text-amber-800 text-sm mb-6">
+                <div v-if="myOrder?.status === 'paid'" class="text-left p-4 bg-amber-50 rounded-xl border border-amber-100 text-amber-800 text-sm mb-6">
                     已完成付款，餐點正在製作中。若需要調整，請選擇下方操作。
                     <div class="flex justify-center mt-3">
                         <button @click="requestCancellation" class="px-4 py-2 text-xs font-bold text-amber-800 border border-amber-300 rounded-full bg-white">取消訂單 / 餐點</button>
@@ -278,11 +278,11 @@
                         <span class="material-icons-round text-base">add_circle_outline</span> 我想加點
                     </button>
                 </div>
-                <div v-if="trackedNumber && !isTrackedNumberCalled" class="text-center p-6 bg-stone-50 rounded-xl text-stone-500 text-sm mb-6 border border-stone-100">
+                <div v-if="trackedNumber && !isTrackedNumberCalled" class="text-left p-6 bg-stone-50 rounded-xl text-stone-500 text-sm mb-6 border border-stone-100">
                     <p class="font-bold mb-1">🔍 正在追蹤叫號機...</p>
                     <p class="opacity-70">餐點完成時會自動跳出通知</p>
                 </div>
-                <p v-if="myOrder?.status === 'done' || isTrackedNumberCalled" class="text-center text-xl font-bold text-[#A87550] mb-6 animate-pulse">🎉 餐點好囉！請取餐</p>
+                <p v-if="myOrder?.status === 'done' || isTrackedNumberCalled" class="text-left text-xl font-bold text-[#A87550] mb-6 animate-pulse">🎉 餐點好囉！請取餐</p>
 
                 <div v-if="(!isTrackedNumberCalled && myOrder?.status !== 'done')" class="bg-orange-50/50 border border-orange-100 p-4 rounded-xl flex items-start gap-3 mb-6">
                     <span class="material-icons-round text-orange-400 text-xl mt-0.5">screen_lock_portrait</span>
@@ -1057,8 +1057,8 @@
             };
             
             const closePickupModal = async () => {
-                // 取餐視窗是前台操作流程，資料更新失敗也不能把顧客鎖在視窗內。
-                // 訂單狀態更新只針對已知訂單 key，不讀取整個 orders 集合。
+                // 顧客確認取餐後，將訂單狀態更新為已取餐。
+                // 不掃描整份 orders 集合，只更新目前已知的訂單 key。
                 try {
                     if (myOrder.value?.key && myOrder.value.status === 'done') {
                         await update(dbRef(db, `orders/${myOrder.value.key}`), {
@@ -1066,17 +1066,13 @@
                             archivedAt: serverTimestamp(),
                             pickupConfirmedBy: 'customer'
                         });
-                        myOrder.value.status = 'archived';
-                    } else if (trackedNumber.value && isTrackedNumberCalled.value) {
-                        // 追蹤模式無法在前端安全地用取餐號掃描整個訂單集合；
-                        // 由顧客確認後先結束追蹤，避免集合讀取權限錯誤造成卡住。
-                        stopTracking();
                     }
                 } catch (error) {
-                    console.warn('取餐狀態更新未成功，仍允許顧客關閉取餐視窗：', error);
+                    console.warn('取餐狀態更新未成功，仍返回點餐畫面：', error);
                 } finally {
+                    // 已完成取餐後不再停留在舊訂單卡片，直接回到商品點餐畫面。
+                    startNewOrder();
                     showPickupModal.value = false;
-                    isTrackedNumberCalled.value = false;
                 }
             };
 
