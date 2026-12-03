@@ -179,13 +179,12 @@
                                     </div>
                                 </div>
                             </div>
-                            <div class="mt-2 pt-2 border-t border-dashed border-stone-200">
-                                <div class="flex items-center bg-stone-50 rounded p-1.5 gap-1.5">
-                                    <span class="material-icons-round text-stone-400 text-xs">edit_note</span>
-                                    <input type="text" v-model="order.note" @blur="updateOrderNote(order)" placeholder="新增備註..." class="w-full bg-transparent text-xs text-stone-600 outline-none">
-                                </div>
-                            </div>
+
                             
+                            <div class="mt-2 pt-2 border-t border-dashed border-stone-200">
+                                <label class="block text-[10px] font-bold text-stone-500 mb-1">後台訂單備註（僅店員可見）</label>
+                                <input type="text" v-model="order.adminNote" @blur="updateAdminOrderNote(order)" placeholder="僅供店內備註..." class="w-full bg-stone-50 border rounded px-2 py-1.5 text-xs">
+                            </div>
                             <!-- 收款雙按鈕 (低彩度素色設計) -->
                             <div v-if="isToday" class="mt-3 flex gap-2">
                                 <button @click="updateStatus(order, 'paid', '現金')" class="flex-1 py-2 rounded-lg text-xs font-bold bg-stone-200 text-stone-700 hover:bg-stone-300 active:scale-95 transition-all flex items-center justify-center gap-1 shadow-sm">
@@ -230,6 +229,7 @@
                                     <span class="text-[10px] px-2 py-1 rounded-full font-bold" :class="order.paymentMethod === 'LINE Pay' ? 'bg-emerald-50 text-emerald-700' : 'bg-stone-100 text-stone-600'">{{ order.paymentMethod || '現金' }}</span>
                                     <span v-if="order.status === 'cancel_requested'" class="text-[10px] px-2 py-1 rounded-full font-bold bg-amber-100 text-amber-800">取消申請中</span>
                                     <span v-else class="text-[10px] px-2 py-1 rounded-full font-bold bg-orange-100 text-orange-700">製作中</span>
+                                    <button @click.stop="toggleOrderAmountDetails(order)" class="text-[10px] px-2 py-1 rounded-full font-bold border border-stone-200 bg-white text-stone-600" :class="hasOrderAmountAnomaly(order) ? 'bg-red-900 border-red-800 text-yellow-300' : ''">訂單金額 <span class="material-icons-round text-[12px] align-middle">{{ expandedOrderAmounts[order.key] ? 'expand_less' : 'expand_more' }}</span></button>
                                 </div>
                             </div>
                             <div v-if="order.status === 'cancel_requested'" class="mb-2 p-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800 font-bold">
@@ -239,7 +239,34 @@
                                     <button @click="rejectCancellation(order)" class="flex-1 py-1.5 rounded-md bg-white border border-amber-300 text-amber-800">駁回申請</button>
                                 </div>
                             </div>
+                            <div v-if="expandedOrderAmounts[order.key]" class="mb-2 rounded-lg bg-white border border-stone-200 px-2.5 py-2 space-y-2" :class="hasOrderAmountAnomaly(order) ? 'bg-red-900 border-red-800 text-yellow-300' : ''">
+                                <div v-if="hasOrderAmountAnomaly(order)" class="text-xs font-black text-yellow-300">⚠ 金額異常，請核對交易與退款紀錄</div>
+                                <div class="flex justify-between text-xs"><span>原始訂單金額</span><b>${{ getBaseOrderAmount(order).toLocaleString('zh-TW') }}</b></div>
+                                <div class="flex justify-between text-xs"><span>加點單原始金額</span><b>${{ getAddonOrderAmount(order).toLocaleString('zh-TW') }}</b></div>
+                                <div class="flex justify-between text-xs"><span>退款總金額（含待處理）</span><b>-${{ getTotalRefundAmount(order).toLocaleString('zh-TW') }}</b></div>
+                                <div v-if="getPendingRefundGroups(order).length" class="flex justify-between text-xs text-orange-700"><span>待確認退款</span><b>${{ getPendingRefundAmount(order).toLocaleString('zh-TW') }}</b></div>
+                                <div class="flex justify-between text-sm font-bold border-t border-dashed pt-1"><span>整筆訂單淨額</span><span>${{ getOrderNetAmount(order).toLocaleString('zh-TW') }}</span></div>
+                                <div v-if="getRefundRecords(order).length" class="pt-2 border-t border-stone-200">
+                                    <p class="text-xs font-bold mb-2">取消／退款明細</p>
+                                    <div v-for="record in getRefundRecords(order)" :key="record.id" class="py-1.5 border-b border-dashed border-stone-100 last:border-0">
+                                        <div class="flex justify-between gap-2 text-xs"><span class="font-semibold">{{ (record.items || []).map(i => i.name + ' ×' + i.qty).join('、') || record.label || '取消品項' }}</span><b>${{ Number(record.amount || 0).toLocaleString('zh-TW') }}</b></div>
+                                        <div class="text-[10px] text-stone-400 mt-0.5">取消時間：{{ formatRecordTime(record.createdAt) }}・{{ record.status === 'completed' ? '已退款' : '待退款' }}</div>
+                                        <div v-if="record.status === 'completed'" class="text-[10px] text-emerald-700 mt-0.5">退款方式：{{ record.method || '未記錄' }}・退款時間：{{ formatRecordTime(record.completedAt) }}<span v-if="record.reason">・原因：{{ record.reason }}</span></div>
+                                    </div>
+                                </div>
+                                <div v-for="group in getPendingRefundGroups(order)" :key="'refund-group-'+group.source" class="mt-2 p-2 rounded-lg border border-orange-200 bg-orange-50 text-stone-700">
+                                    <div class="flex justify-between items-center gap-2"><b class="text-xs">{{ group.source }}來源・{{ group.records.length }}筆待退款</b><b class="text-sm">${{ group.amount.toLocaleString('zh-TW') }}</b></div>
+                                    <p class="text-[10px] mt-1">{{ group.items.map(i => i.name + ' ×' + i.qty).join('、') || '取消品項' }}</p>
+                                    <div class="flex items-center gap-2 mt-2">
+                                        <select :value="refundMethodSelections[order.key + ':' + group.source] || (group.source === '現金' ? '現金' : '')" @change="refundMethodSelections[order.key + ':' + group.source] = $event.target.value" :disabled="group.source === '現金'" class="flex-1 text-xs bg-white border rounded-md px-2 py-2">
+                                            <option value="" disabled>選擇退款方式</option><option value="LINE Pay">退 LINE Pay</option><option value="現金">退現金</option>
+                                        </select>
+                                        <button @click="markRefundGroupCompleted(order, group.source, refundMethodSelections[order.key + ':' + group.source] || (group.source === '現金' ? '現金' : null))" class="px-3 py-2 rounded-md bg-primary text-white text-xs font-bold whitespace-nowrap">確認已退款</button>
+                                    </div>
+                                </div>
+                            </div>
                             <div class="space-y-0.5">
+                                <p v-if="getMainOrderItems(order).length" class="px-1 pt-1 text-[10px] font-bold text-stone-500">待製作餐點</p>
                                 <div v-for="entry in getMainOrderItems(order)" :key="entry.item.uid || entry.index" @click.stop="toggleItemReady(order, entry.index)" class="flex justify-between items-center px-2 py-1.5 rounded-md border bg-white/80 border-red-100/40" :class="entry.item.ready ? 'opacity-30 bg-stone-100 border-transparent' : ''">
                                     <div class="flex flex-col min-w-0 flex-1 pr-2" :class="entry.item.ready ? 'line-through text-stone-400' : ''">
                                         <div class="text-sm font-bold text-stone-800">
@@ -247,7 +274,6 @@
                                             <span v-if="!entry.item.ready && (entry.item.readyQty || 0) > 0" class="bg-orange-100 text-orange-600 text-[10px] px-1.5 py-0.5 rounded ml-1 font-bold">已好 {{ entry.item.readyQty }}</span>
                                         </div>
                                         <span v-if="entry.item.options && entry.item.options.length" class="text-[10px] text-primary">{{ entry.item.options.join(', ') }}</span>
-                                        <span v-if="entry.item.note || entry.item.remark" class="text-[10px] text-stone-400">備註：{{ entry.item.note || entry.item.remark }}</span>
                                     </div>
                                     <div class="flex items-center gap-1.5 flex-shrink-0">
                                         <span class="text-sm font-bold text-stone-700" :class="entry.item.ready ? 'line-through text-stone-400' : ''">${{ (Number(entry.item.price) * Number(entry.item.qty || 0)).toLocaleString('zh-TW') }}</span>
@@ -264,24 +290,13 @@
                                     <div class="flex items-center gap-3"><button @click="adjustCancelQty(order,-1)" class="w-8 h-8 rounded-full bg-white border font-bold">−</button><b class="text-lg">{{ cancelSelection[order.key].qty }}</b><button @click="adjustCancelQty(order,1)" class="w-8 h-8 rounded-full bg-white border font-bold">＋</button><span class="text-xs text-stone-500">／ {{ order.items[cancelSelection[order.key].index]?.qty }} 份</span></div>
                                     <div class="flex gap-1"><button @click="cancelSelection[order.key]=null" class="px-2 py-1.5 text-xs rounded-md bg-white border">取消</button><button @click="confirmItemCancellation(order)" class="px-3 py-1.5 text-xs rounded-md bg-red-600 text-white font-bold">確認取消</button></div>
                                 </div>
+                                <div v-if="order.status === 'done' || order.status === 'archived'" class="mt-2"><label class="block text-[10px] text-stone-500 mb-1">退款原因（選填）</label><select v-model="cancelSelection[order.key].reason" class="w-full text-xs bg-white border rounded-md px-2 py-2"><option value="">不選擇原因</option><option>客人反映餐點問題</option><option>餐點品質問題</option><option>餐點製作錯誤</option><option>店家補償</option><option>其他</option></select></div>
                             </div>
-                            <div v-if="order.checkoutOptions && order.checkoutOptions.length > 0" class="mt-1 space-y-0.5">
-                                <div v-for="(opt, oIdx) in order.checkoutOptions" :key="'popt'+oIdx" class="flex justify-between items-center px-2 py-1 rounded-md border bg-stone-50/80 border-stone-100">
-                                    <div class="flex flex-col min-w-0 flex-1 pr-2">
-                                        <div class="text-xs font-bold text-stone-500">🛒 {{ opt.name }}</div>
-                                    </div>
-                                    <div class="flex items-center gap-2">
-                                        <span class="text-xs font-bold text-stone-400 w-6 text-right">x1</span>
-                                        <button v-if="order.status === 'paid'" @click.stop.prevent="openCancelSelector(order, 'checkout', oIdx)" class="p-1.5 rounded-md text-stone-300 hover:text-red-500 hover:bg-red-50" title="取消附加選項">
-                                            <span class="material-icons-round text-base">delete_outline</span>
-                                        </button>
-                                    </div>
-                                    <div v-if="cancelSelection[order.key] && cancelSelection[order.key].source === 'checkout' && cancelSelection[order.key].index === oIdx" class="mt-1 p-2 rounded-lg bg-orange-50 border border-orange-200" @click.stop>
-                                        <div class="flex justify-between items-center gap-2">
-                                            <span class="text-xs font-bold text-orange-800">取消 {{ opt.name }}（$ {{ Number(opt.price || 0).toLocaleString('zh-TW') }}）</span>
-                                            <div class="flex gap-1"><button @click="cancelSelection[order.key]=null" class="px-2 py-1.5 text-xs rounded-md bg-white border">返回</button><button @click="confirmItemCancellation(order)" class="px-3 py-1.5 text-xs rounded-md bg-red-600 text-white font-bold">確認取消</button></div>
-                                        </div>
-                                    </div>
+                            <div v-if="(order.checkoutOptions || []).length > 0" class="mt-2 space-y-0.5">
+                                <p class="px-1 text-[10px] font-bold text-stone-500">結帳附加服務</p>
+                                <div v-for="(opt, oIdx) in order.checkoutOptions" :key="'popt'+(opt.id || oIdx)" class="flex justify-between items-center px-2 py-1 rounded-md border bg-stone-50/80 border-stone-100">
+                                    <div class="flex flex-col min-w-0 flex-1 pr-2"><div class="text-xs font-bold text-stone-500">🛒 {{ opt.name }}</div></div>
+                                    <div class="flex items-center gap-2"><span class="text-xs font-bold text-stone-500">${{ Number(opt.price || 0).toLocaleString('zh-TW') }}</span><button v-if="order.status === 'paid' || order.status === 'cancel_requested' || order.status === 'done' || order.status === 'archived'" @click.stop.prevent="cancelCheckoutOption(order, 'main', oIdx)" class="p-1.5 rounded-md text-stone-300 hover:text-red-500" title="取消附加服務"><span class="material-icons-round text-base">delete_outline</span></button></div>
                                 </div>
                             </div>
                             <div v-for="addon in getAddonPayments(order)" :key="addon.key" @click.stop class="mt-1.5 p-2 rounded-lg bg-rose-50/70 border border-rose-100">
@@ -292,7 +307,6 @@
                                 <div v-for="(item, idx) in (addon.items || [])" :key="idx" @click.stop="toggleAddonItemReady(order, addon.key, idx)" role="button" class="flex justify-between items-center gap-3 mb-0.5 px-2 py-1.5 rounded-md border border-rose-100/70 bg-white/80 active:scale-[0.99]" :class="item.ready ? 'opacity-40 bg-stone-100' : ''">
                                     <div class="min-w-0 flex-1">
                                         <span class="font-bold text-base" :class="item.ready ? 'line-through text-stone-400' : 'text-stone-800'">{{ item.name }}<small v-if="!item.ready && (item.readyQty || 0) > 0" class="ml-1 text-[10px] text-rose-600">已好 {{ item.readyQty }}</small></span>
-                                        <span v-if="item.note || item.remark" class="block text-[10px] text-stone-400">備註：{{ item.note || item.remark }}</span>
                                     </div>
                                     <div class="flex items-center gap-2 flex-shrink-0">
                                         <b class="text-sm" :class="item.ready ? 'line-through text-stone-400' : 'text-stone-700'">${{ (Number(item.price) * Number(item.qty || 0)).toLocaleString('zh-TW') }}</b>
@@ -305,51 +319,17 @@
                                 <div v-if="cancelSelection[order.key] && cancelSelection[order.key].source === 'addon' && cancelSelection[order.key].addonKey === addon.key" class="mt-2 p-2 rounded-lg bg-orange-50 border border-orange-200" @click.stop>
                                     <p class="text-xs font-bold text-orange-800 mb-2">取消 {{ addon.items[cancelSelection[order.key].index]?.name }} 的份數</p>
                                     <div class="flex items-center justify-between gap-2"><div class="flex items-center gap-3"><button @click="adjustCancelQty(order,-1)" class="w-8 h-8 rounded-full bg-white border font-bold">−</button><b class="text-lg">{{ cancelSelection[order.key].qty }}</b><button @click="adjustCancelQty(order,1)" class="w-8 h-8 rounded-full bg-white border font-bold">＋</button><span class="text-xs text-stone-500">／ {{ addon.items[cancelSelection[order.key].index]?.qty }} 份</span></div><div class="flex gap-1"><button @click="cancelSelection[order.key]=null" class="px-2 py-1.5 text-xs rounded-md bg-white border">取消</button><button @click="confirmItemCancellation(order)" class="px-3 py-1.5 text-xs rounded-md bg-red-600 text-white font-bold">確認取消</button></div></div>
+                                    <div v-if="order.status === 'done' || order.status === 'archived'" class="mt-2"><label class="block text-[10px] text-stone-500 mb-1">退款原因（選填）</label><select v-model="cancelSelection[order.key].reason" class="w-full text-xs bg-white border rounded-md px-2 py-2"><option value="">不選擇原因</option><option>客人反映餐點問題</option><option>餐點品質問題</option><option>餐點製作錯誤</option><option>店家補償</option><option>其他</option></select></div>
                                 </div>
-                                <div v-for="(opt, idx) in (addon.checkoutOptions || [])" :key="'ao'+idx" class="flex justify-between text-xs text-stone-400"><span>{{ opt.name }}</span><span>×1</span></div>
+                                <div v-for="(opt, idx) in (addon.checkoutOptions || [])" :key="'ao'+(opt.id || idx)" class="flex justify-between items-center text-xs text-stone-500 px-2 py-1 bg-white/70 rounded"><span>{{ opt.name }}・${{ Number(opt.price || 0).toLocaleString('zh-TW') }}</span><button v-if="order.status === 'paid' || order.status === 'cancel_requested' || order.status === 'done' || order.status === 'archived'" @click.stop.prevent="cancelCheckoutOption(order, 'addon', idx, addon.key)" class="p-1 text-stone-300 hover:text-red-500"><span class="material-icons-round text-sm">delete_outline</span></button></div>
                             </div>
                             <div class="mt-1.5 pt-1.5 border-t border-dashed border-red-100" @click.stop>
+                                <label class="block text-[10px] font-bold text-stone-500 mb-1">後台訂單備註（僅店員可見）</label>
                                 <div class="flex items-center bg-white/80 rounded p-1.5 gap-1.5">
-                                    <span class="material-icons-round text-primary opacity-50 text-xs">edit_note</span>
-                                    <input type="text" v-model="order.note" @blur="updateOrderNote(order)" placeholder="新增備註..." class="w-full bg-transparent text-xs text-stone-700 outline-none font-medium">
+                                    <span class="material-icons-round text-stone-400 text-xs">edit_note</span>
+                                    <input type="text" v-model="order.adminNote" @blur="updateAdminOrderNote(order)" placeholder="僅供店內備註..." class="w-full bg-transparent text-xs text-stone-700 outline-none font-medium">
                                 </div>
                             </div>
-                            <div v-if="getRefundRecords(order).length" class="mt-3 pt-3 border-t border-orange-200" @click.stop>
-                                <p class="text-xs font-bold text-orange-800 mb-2">取消／退款紀錄</p>
-                                <div v-for="record in getRefundRecords(order)" :key="record.id" class="mb-2 p-2 rounded-lg border" :class="record.status === 'completed' ? 'bg-stone-50 border-stone-200' : 'bg-orange-50 border-orange-200'">
-                                    <div class="flex justify-between items-start gap-2"><div class="min-w-0"><p class="text-xs font-bold text-stone-700">{{ (record.items || []).map(i => i.name + ' ×' + i.qty).join('、') || record.label || '取消品項' }}</p><p class="text-[10px] text-stone-400">取消：{{ formatRecordTime(record.createdAt) }}</p></div><b class="text-sm text-orange-700 whitespace-nowrap">${{ Number(record.amount || 0).toLocaleString('zh-TW') }}</b></div>
-                                    <div v-if="record.status === 'completed'" class="mt-2 text-[10px] font-bold text-emerald-700">✓ 已退款・{{ record.method || '未記錄' }}・{{ formatRecordTime(record.completedAt) }}</div>
-                                </div>
-                                <div v-for="group in getPendingRefundGroups(order)" :key="'refund-group-'+group.source" class="mt-2 p-2 rounded-lg border border-orange-200 bg-white">
-                                    <div class="flex justify-between items-center gap-2">
-                                        <b class="text-xs text-stone-700">{{ group.source }}來源・{{ group.records.length }}筆合併退款</b>
-                                        <b class="text-sm text-orange-700">${{ group.amount.toLocaleString('zh-TW') }}</b>
-                                    </div>
-                                    <p class="text-[10px] text-stone-500 mt-1">{{ group.items.map(i => i.name + ' ×' + i.qty).join('、') || '取消品項' }}</p>
-                                    <div class="flex items-center gap-2 mt-2">
-                                        <select v-if="group.source === 'LINE Pay'" :value="refundMethodSelections[order.key + ':' + group.source] || ''" @change="refundMethodSelections[order.key + ':' + group.source] = $event.target.value" class="flex-1 text-xs bg-stone-50 border rounded-md px-2 py-2">
-                                            <option value="" disabled>選擇退款方式</option>
-                                            <option value="LINE Pay">退 LINE Pay</option>
-                                            <option value="現金">退現金</option>
-                                        </select>
-                                        <span v-else class="flex-1 text-xs text-stone-500 px-2">退款方式：現金</span>
-                                        <button @click="markRefundGroupCompleted(order, group.source, refundMethodSelections[order.key + ':' + group.source])" class="px-3 py-2 rounded-md bg-primary text-white text-xs font-bold whitespace-nowrap">確認已退款</button>
-                                    </div>
-                                </div>
-                                <p v-if="getPendingRefundCount(order) > 0" class="text-xs font-bold text-orange-700 text-right">尚有 ${{ getPendingRefundAmount(order).toLocaleString('zh-TW') }} 待退款（{{ getPendingRefundCount(order) }} 筆）</p>
-                            </div>
-                            <details class="mt-3 border border-red-100 rounded-lg bg-white/80" @click.stop>
-                                <summary class="px-3 py-2 text-xs font-bold text-stone-600 cursor-pointer flex justify-between items-center">
-                                    <span>訂單金額・核對明細</span>
-                                    <span class="material-icons-round text-sm">expand_more</span>
-                                </summary>
-                                <div class="px-3 pb-3 pt-1 space-y-1.5">
-                                    <div class="flex justify-between text-xs text-stone-500"><span>原始訂單金額</span><b class="text-stone-700">${{ getBaseOrderAmount(order).toLocaleString('zh-TW') }}</b></div>
-                                    <div class="flex justify-between text-xs text-stone-500"><span>加點金額</span><b class="text-stone-700">${{ getAddonOrderAmount(order).toLocaleString('zh-TW') }}</b></div>
-                                    <div class="flex justify-between text-xs text-stone-500"><span>退款金額</span><b class="text-orange-700">${{ getRefundRecords(order).reduce((sum, record) => sum + (Number(record.amount) || 0), 0).toLocaleString('zh-TW') }}</b></div>
-                                    <div class="flex justify-between text-sm font-bold text-primary pt-1.5 border-t border-dashed border-red-100"><span>訂單總額</span><span>${{ Number(order.total || 0).toLocaleString('zh-TW') }}</span></div>
-                                </div>
-                            </details>
                             <div v-if="isToday" class="mt-2 pt-2 border-t border-red-100" @click.stop>
                                 <button
                                     @click.stop.prevent="updateStatus(order, isCancellationReady(order) ? 'cancelled' : 'done')"
@@ -357,7 +337,7 @@
                                     :disabled="!canCompleteOrder(order)"
                                     :class="!canCompleteOrder(order) ? 'opacity-40 cursor-not-allowed' : ''">
                                     <span class="material-icons-round text-base">{{ isCancellationReady(order) ? 'check_circle' : 'campaign' }}</span>
-                                    {{ getPendingRefundCount(order) > 0 ? '退款尚未完成，暫不可結案' : (isCancellationReady(order) ? '確認取消' : (order.status === 'cancel_requested' ? '請先處理取消申請' : '叫號並結案・整筆出餐')) }}
+                                    {{ getPendingRefundGroups(order).length > 0 ? '退款尚未完成，暫不可結案' : (isCancellationReady(order) ? '確認取消' : (order.status === 'cancel_requested' ? '請先處理取消申請' : '叫號並結案・整筆出餐')) }}
                                 </button>
                             </div>
                         </div>
@@ -410,19 +390,29 @@
                 </header>
                 <div class="flex-1 overflow-y-auto p-2 space-y-2 bg-stone-50/50">
                     <article v-for="order in historyOrders" :key="order.key" class="p-3 bg-white rounded-xl border border-stone-200 shadow-sm text-sm">
-                        <div class="flex justify-between items-center"><span class="font-bold text-xl">#{{ order.number }}</span><span class="text-[10px] px-2 py-1 rounded-full font-bold" :class="order.status==='done' ? 'bg-emerald-50 text-emerald-700' : 'bg-stone-100 text-stone-500'">{{ order.status==='done' ? '可取餐' : '已取餐' }}</span></div>
+                        <div class="flex justify-between items-center gap-2"><span class="font-bold text-xl">#{{ order.number }}</span><div class="flex items-center gap-1"><span class="text-[10px] px-2 py-1 rounded-full font-bold" :class="order.status==='done' ? 'bg-emerald-50 text-emerald-700' : 'bg-stone-100 text-stone-500'">{{ order.status==='done' ? '可取餐' : '已取餐' }}</span><button @click.stop="toggleOrderAmountDetails(order)" class="text-[10px] px-2 py-1 rounded-full border bg-white" :class="hasOrderAmountAnomaly(order) ? 'bg-red-900 border-red-800 text-yellow-300' : ''">訂單金額 <span class="material-icons-round text-[12px] align-middle">{{ expandedOrderAmounts[order.key] ? 'expand_less' : 'expand_more' }}</span></button></div></div>
                         <div class="flex justify-between items-center mt-2 mb-3"><span class="text-xs text-stone-400">{{ order.timeString }}</span><span class="text-xs px-2 py-1 rounded-full" :class="order.paymentMethod==='LINE Pay' ? 'bg-emerald-50 text-emerald-700' : 'bg-stone-100 text-stone-600'">{{ order.paymentMethod || '現金' }}</span></div>
-                        <div v-for="(item,idx) in (order.items||[]).filter(item => !String(item.name).includes(' [加點]'))" :key="idx" class="flex justify-between items-start gap-3 mb-2"><span class="font-bold text-base text-stone-800">{{ item.name }}<small v-if="item.options && item.options.length" class="block text-[10px] font-normal text-stone-400">{{ item.options.join('、') }}</small></span><span class="flex items-center gap-2"><b class="text-sm text-stone-700">${{ (Number(item.price) * Number(item.qty || 0)).toLocaleString('zh-TW') }}</b><b class="text-sm text-stone-500">×{{ item.qty }}</b></span></div>
+                        <div v-for="entry in getMainOrderItems(order)" :key="entry.item.uid || entry.index" class="flex justify-between items-start gap-3 mb-2"><span class="font-bold text-base text-stone-800">{{ entry.item.name }}<small v-if="entry.item.options && entry.item.options.length" class="block text-[10px] font-normal text-stone-400">{{ entry.item.options.join('、') }}</small></span><span class="flex items-center gap-2"><b class="text-sm text-stone-700">${{ (Number(entry.item.price) * Number(entry.item.qty || 0)).toLocaleString('zh-TW') }}</b><b class="text-sm text-stone-500">×{{ entry.item.qty }}</b><button @click.stop="openCancelSelector(order, 'main', entry.index)" class="p-1 text-stone-300 hover:text-red-500" title="取消／退款"><span class="material-icons-round text-base">currency_exchange</span></button></span></div>
+                        <div v-if="cancelSelection[order.key] && cancelSelection[order.key].source === 'main'" class="mt-2 p-2 bg-orange-50 rounded-lg border border-orange-200"><div class="text-xs font-bold text-orange-800 mb-2">取消／退款 {{ cancelSelection[order.key].itemName }}</div><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-2"><button @click="adjustCancelQty(order,-1)" class="w-7 h-7 bg-white border rounded-full">−</button>{{ cancelSelection[order.key].qty }}<button @click="adjustCancelQty(order,1)" class="w-7 h-7 bg-white border rounded-full">＋</button></div><div class="flex gap-1"><button @click="cancelSelection[order.key]=null" class="px-2 py-1 text-xs bg-white border rounded">取消</button><button @click="confirmItemCancellation(order)" class="px-2 py-1 text-xs bg-red-600 text-white rounded">確認</button></div></div><div class="mt-2"><label class="text-[10px] text-stone-500">退款原因（選填）</label><select v-model="cancelSelection[order.key].reason" class="w-full bg-white border rounded px-2 py-1.5 text-xs"><option value="">不選擇原因</option><option>客人反映餐點問題</option><option>餐點品質問題</option><option>餐點製作錯誤</option><option>店家補償</option><option>其他</option></select></div></div>
                         <div v-for="addon in getAddonPayments(order)" :key="addon.key" class="mt-3 p-3 rounded-xl bg-rose-50/60 border border-rose-100">
                             <div class="flex justify-between items-center mb-2"><b>＋ 加點單</b><span class="text-xs text-stone-400">{{ addon.timeString || '' }}</span></div>
                             <div class="flex justify-end mb-2"><span class="text-xs px-2 py-1 rounded-full" :class="addon.paymentMethod==='LINE Pay' ? 'bg-emerald-100 text-emerald-700' : 'bg-stone-100 text-stone-600'">{{ addon.paymentMethod || '現金' }}</span></div>
-                            <div v-for="(item,idx) in (addon.items||[])" :key="idx" class="flex justify-between gap-3 mb-1"><b class="text-base">{{ item.name }}</b><b>×{{ item.qty }}</b></div>
-                            <div v-for="(opt,idx) in (addon.checkoutOptions||[])" :key="idx" class="flex justify-between text-xs text-stone-400"><span>{{ opt.name }}</span><span>×1</span></div>
+                            <div v-for="(item,idx) in (addon.items||[])" :key="item.uid || idx" class="flex justify-between gap-3 mb-1"><b class="text-base">{{ item.name }}</b><span class="flex items-center gap-2"><b>×{{ item.qty }}</b><button @click.stop="openCancelSelector(order, 'addon', idx, addon.key)" class="p-1 text-stone-300 hover:text-red-500"><span class="material-icons-round text-sm">currency_exchange</span></button></span></div>
+                            <div v-if="cancelSelection[order.key] && cancelSelection[order.key].source === 'addon' && cancelSelection[order.key].addonKey === addon.key" class="mt-2 p-2 bg-orange-50 rounded-lg border border-orange-200"><div class="text-xs font-bold mb-2">取消／退款 {{ cancelSelection[order.key].itemName }}</div><div class="flex justify-between items-center"><div class="flex items-center gap-2"><button @click="adjustCancelQty(order,-1)" class="w-7 h-7 bg-white border rounded-full">−</button>{{ cancelSelection[order.key].qty }}<button @click="adjustCancelQty(order,1)" class="w-7 h-7 bg-white border rounded-full">＋</button></div><div class="flex gap-1"><button @click="cancelSelection[order.key]=null" class="px-2 py-1 text-xs bg-white border rounded">取消</button><button @click="confirmItemCancellation(order)" class="px-2 py-1 text-xs bg-red-600 text-white rounded">確認</button></div></div><div class="mt-2"><label class="text-[10px] text-stone-500">退款原因（選填）</label><select v-model="cancelSelection[order.key].reason" class="w-full bg-white border rounded px-2 py-1.5 text-xs"><option value="">不選擇原因</option><option>客人反映餐點問題</option><option>餐點品質問題</option><option>餐點製作錯誤</option><option>店家補償</option><option>其他</option></select></div></div>
+                            <div v-for="(opt,idx) in (addon.checkoutOptions||[])" :key="opt.id || idx" class="flex justify-between items-center text-xs text-stone-500"><span>{{ opt.name }}・${{ Number(opt.price || 0).toLocaleString('zh-TW') }}</span><button @click.stop="cancelCheckoutOption(order, 'addon', idx, addon.key)" class="p-1 text-stone-300 hover:text-red-500"><span class="material-icons-round text-sm">currency_exchange</span></button></div>
                             <div class="flex justify-between border-t border-rose-100 mt-2 pt-2"><b>加點金額</b><b>${{ Number(addon.amount||0).toLocaleString('zh-TW') }}</b></div>
                         </div>
-                        <div v-if="order.checkoutOptions && order.checkoutOptions.length" class="mt-2 pt-2 border-t border-stone-100 text-xs text-stone-400"><div v-for="(opt,idx) in order.checkoutOptions" :key="idx" class="flex justify-between"><span>🛒 {{ opt.name }}</span><span>×1</span></div></div>
-                        <div v-if="order.note" class="mt-2 pt-2 border-t border-dashed text-xs text-stone-400">{{ order.note }}</div>
-                        <div class="flex justify-between items-center border-t mt-3 pt-3"><b>訂單總額</b><strong class="text-xl text-primary">${{ Number(order.total||0).toLocaleString('zh-TW') }}</strong></div>
+                        <div v-if="order.checkoutOptions && order.checkoutOptions.length" class="mt-2 pt-2 border-t border-stone-100 text-xs text-stone-500"><div v-for="(opt,idx) in order.checkoutOptions" :key="opt.id || idx" class="flex justify-between items-center"><span>🛒 {{ opt.name }}・${{ Number(opt.price || 0).toLocaleString('zh-TW') }}</span><button @click.stop="cancelCheckoutOption(order, 'main', idx)" class="p-1 text-stone-300 hover:text-red-500"><span class="material-icons-round text-sm">currency_exchange</span></button></div></div>
+                        <div class="mt-2 pt-2 border-t border-dashed"><label class="block text-[10px] font-bold text-stone-500 mb-1">後台訂單備註（僅店員可見）</label><input type="text" v-model="order.adminNote" @blur="updateAdminOrderNote(order)" placeholder="僅供店內備註..." class="w-full bg-stone-50 border rounded px-2 py-1.5 text-xs"></div>
+                        <div v-if="expandedOrderAmounts[order.key]" class="mt-2 p-2 rounded-lg border" :class="hasOrderAmountAnomaly(order) ? 'bg-red-900 border-red-800 text-yellow-300' : 'bg-stone-50 border-stone-200'">
+                            <p v-if="hasOrderAmountAnomaly(order)" class="text-xs font-black text-yellow-300 mb-2">⚠ 金額異常，請核對</p>
+                            <div class="flex justify-between text-xs"><span>原始訂單金額</span><b>${{ getBaseOrderAmount(order).toLocaleString('zh-TW') }}</b></div>
+                            <div class="flex justify-between text-xs mt-1"><span>加點單原始金額</span><b>${{ getAddonOrderAmount(order).toLocaleString('zh-TW') }}</b></div>
+                            <div class="flex justify-between text-xs mt-1"><span>已退款金額</span><b>-${{ getCompletedRefundAmount(order).toLocaleString('zh-TW') }}</b></div>
+                            <div class="flex justify-between text-sm font-bold border-t border-dashed mt-2 pt-2"><span>整筆訂單淨額</span><b>${{ getOrderNetAmount(order).toLocaleString('zh-TW') }}</b></div>
+                            <div v-for="record in getRefundRecords(order)" :key="record.id" class="border-t border-dashed mt-2 pt-2 text-xs"><div class="flex justify-between"><span>{{ (record.items || []).map(i => i.name + ' ×' + i.qty).join('、') || record.label || '取消品項' }}</span><b>${{ Number(record.amount || 0).toLocaleString('zh-TW') }}</b></div><p class="text-[10px] opacity-70 mt-1">{{ record.status === 'completed' ? '已退款' : '待退款' }}・{{ record.method || '尚未退款' }}・{{ formatRecordTime(record.completedAt || record.createdAt) }}<span v-if="record.reason">・{{ record.reason }}</span></p></div>
+                            <div v-for="group in getPendingRefundGroups(order)" :key="'hist-refund-'+group.source" class="mt-2 p-2 bg-orange-50 text-stone-700 rounded border border-orange-200"><div class="flex justify-between text-xs"><b>{{ group.source }}待退款</b><b>${{ group.amount.toLocaleString('zh-TW') }}</b></div><select :value="refundMethodSelections[order.key + ':' + group.source] || (group.source === '現金' ? '現金' : '')" @change="refundMethodSelections[order.key + ':' + group.source] = $event.target.value" :disabled="group.source === '現金'" class="w-full mt-2 bg-white border rounded px-2 py-1.5 text-xs"><option value="" disabled>選擇退款方式</option><option value="LINE Pay">退 LINE Pay</option><option value="現金">退現金</option></select><button @click="markRefundGroupCompleted(order, group.source, refundMethodSelections[order.key + ':' + group.source] || (group.source === '現金' ? '現金' : null))" class="w-full mt-2 py-1.5 bg-primary text-white text-xs rounded">確認已退款</button></div>
+                        </div>
                         <div class="flex justify-end gap-2 mt-3"><button @click="recallOrder(order)" class="text-[10px] bg-stone-100 px-3 py-1.5 rounded-full">再叫</button><button v-if="order.status==='done'" @click="archiveOrder(order)" class="text-[10px] bg-emerald-600 text-white px-3 py-1.5 rounded-full">確認已取餐</button><span v-else class="text-[10px] text-emerald-700 self-center">已取餐</span></div>
                     </article>
                     <p v-if="!historyOrders.length" class="text-center text-xs text-stone-400 py-8">目前沒有已出餐訂單</p>
@@ -529,13 +519,7 @@
                                     </div>
                                 </div>
 
-                                <div class="mb-6">
-                                    <p class="text-sm font-bold text-stone-400 mb-3 tracking-wide">訂單備註</p>
-                                    <div class="flex items-center bg-stone-50 border-2 border-stone-100 rounded-xl p-3.5 gap-2 focus-within:border-stone-800 focus-within:bg-white transition-all shadow-sm">
-                                        <span class="material-icons-round text-stone-400 text-xl">edit_note</span>
-                                        <input type="text" v-model="posNote" placeholder="輸入備註 (選填)..." class="w-full bg-transparent text-base text-stone-700 outline-none font-medium">
-                                    </div>
-                                </div>
+
 
                                 <div class="flex justify-between items-center mb-6 pb-6 border-b border-stone-200 border-dashed">
                                     <span class="text-base text-stone-500 font-bold">應收總額</span>
@@ -1169,7 +1153,7 @@
                 </div>
                 <div class="relative">
                     <span class="material-icons-round absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 text-sm">search</span>
-                    <input type="text" v-model="searchQuery" placeholder="輸入單號、品項、付款方式或備註..." class="w-full bg-stone-50 border border-stone-200 rounded-xl pl-9 pr-4 py-2 text-sm outline-none focus:border-primary font-medium">
+                    <input type="text" v-model="searchQuery" placeholder="輸入單號、品項、付款方式或後台備註..." class="w-full bg-stone-50 border border-stone-200 rounded-xl pl-9 pr-4 py-2 text-sm outline-none focus:border-primary font-medium">
                 </div>
             </div>
             <div class="flex-1 overflow-y-auto p-3 bg-stone-50 space-y-2">
@@ -1195,7 +1179,7 @@
                         </div>
                     </div>
                     <div class="flex justify-between items-end pt-2 border-t border-dashed border-stone-100">
-                        <div class="text-[10px] text-stone-500 w-2/3 truncate"><span v-if="order.note" class="text-yellow-600 font-bold">備註:</span> {{ order.note }}</div>
+                        <div class="text-[10px] text-stone-500 w-2/3 truncate"><span v-if="order.adminNote" class="text-yellow-600 font-bold">後台備註:</span> {{ order.adminNote }}</div>
                         <span class="text-base font-bold text-primary">${{ order.total }}</span>
                     </div>
                 </article>
@@ -1421,7 +1405,7 @@ const exportBranchExcel = async (id) => {
             const itemSummary = items.map(i => `${i.name || '餐點'} x${i.qty || 1}`).join('、');
             const addons = order.addonPayments || {};
             const addonSummary = Object.values(addons).flatMap(a => (a.items || []).map(i => `${i.name || '加點'} x${i.qty || 1}`)).join('、');
-            orderRows.push({ 訂單編號: orderNo, 訂單日期: order.dateString || '', 建立時間: order.createdAt ? new Date(order.createdAt).toLocaleString('zh-TW') : '', 訂單狀態: order.status || '', 付款方式: order.paymentMethod || order.payment || '', 餐點: itemSummary, 加點: addonSummary, 訂單金額: Number(order.total) || 0, 備註: order.note || order.notes || '', 訂單完整資料JSON: JSON.stringify(order) });
+            orderRows.push({ 訂單編號: orderNo, 訂單日期: order.dateString || '', 建立時間: order.createdAt ? new Date(order.createdAt).toLocaleString('zh-TW') : '', 訂單狀態: order.status || '', 付款方式: order.paymentMethod || order.payment || '', 餐點: itemSummary, 加點: addonSummary, 訂單金額: Number(order.total) || 0, 後台訂單備註: order.adminNote || '', 訂單完整資料JSON: JSON.stringify(order) });
             items.forEach(item => itemRows.push({ 訂單編號: orderNo, 餐點: item.name || '', 數量: Number(item.qty) || 1, 單價: Number(item.price) || 0, 小計: (Number(item.price) || 0) * (Number(item.qty) || 1), 選項: JSON.stringify(item.options || []), 備註: item.note || '', 作廢退款紀錄: JSON.stringify(item.refundRecords || item.voidRecords || item.cancelled || {}) }));
             Object.entries(addons).forEach(([addonKey, addon]) => (addon.items || []).forEach(item => addonRows.push({ 訂單編號: orderNo, 加點單編號: addonKey, 加點時間: addon.createdAt ? new Date(addon.createdAt).toLocaleString('zh-TW') : '', 付款方式: addon.paymentMethod || '', 餐點: item.name || '', 數量: Number(item.qty) || 1, 單價: Number(item.price) || 0, 小計: (Number(item.price) || 0) * (Number(item.qty) || 1), 加點單金額: Number(addon.total) || 0, 加點完整資料JSON: JSON.stringify(addon) })));
         });
@@ -1611,7 +1595,6 @@ const moveCategoryDown = (idx) => {
 
             const posCart = ref({});
             const posPhoneSuffix = ref('');
-            const posNote = ref('');
             const posPaymentMethod = ref('現金');
             const posSelectedItem = ref(null);
             const posSelections = ref({}); 
@@ -1782,7 +1765,7 @@ const moveCategoryDown = (idx) => {
                 }
                 if (searchQuery.value) {
                     const q = searchQuery.value.toLowerCase().trim();
-                    list = list.filter(o => (o.number && o.number.toString().includes(q)) || (o.note && o.note.toLowerCase().includes(q)) || (o.paymentMethod && o.paymentMethod.toLowerCase().includes(q)) || (o.items && o.items.some(item => item.name.toLowerCase().includes(q))));
+                    list = list.filter(o => (o.number && o.number.toString().includes(q)) || (o.adminNote && o.adminNote.toLowerCase().includes(q)) || (o.paymentMethod && o.paymentMethod.toLowerCase().includes(q)) || (o.items && o.items.some(item => item.name.toLowerCase().includes(q))));
                 }
                 return list.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)); 
             });
@@ -1964,7 +1947,7 @@ const saveFrontEndSettings = async () => {
 const salesReport = computed(() => {
     const reportMap = {};
     validOrders.value.filter(o => (Number(o.total) || 0) > 0).forEach(order => {
-        (Array.isArray(order.items) ? order.items : []).forEach(item => {
+        order.items.forEach(item => {
             const baseName = item.name.replace(' [加點]', '').trim();
             const optText = (item.options && item.options.length) ? item.options.join(', ') : '基本 / 原味';
 
@@ -2010,7 +1993,7 @@ const salesReport = computed(() => {
             const preparationStats = computed(() => {
                 const stats = {};
                 processingOrders.value.forEach(order => {
-                    (Array.isArray(order.items) ? order.items : []).forEach(item => {
+                    order.items.forEach(item => {
                         if (!item.ready) {
                             const remainingQty = item.qty - (item.readyQty || 0);
                             if (remainingQty > 0) {
@@ -2102,7 +2085,7 @@ const salesReport = computed(() => {
                     const baseAmount = order.baseTotal !== undefined ? Number(order.baseTotal) || 0 : Math.max(0, (Number(order.total) || 0) - addonTotal);
                     const baseItems = (order.items || []).filter(item => !String(item.name || '').includes(' [加點]'));
                     const baseItemsStr = baseItems.map(item => `${item.name}${item.options?.length ? `(${item.options.join(',')})` : ''} x${item.qty}`).join(' ； ');
-                    csvContent += `${escapeCSV(order.timeString || '')},${escapeCSV("#" + (order.number || ''))},${escapeCSV(order.paymentMethod || '現金')},${escapeCSV(baseItemsStr || itemsStr)},${escapeCSV(order.note || '')},${escapeCSV("$" + baseAmount)}\n`;
+                    csvContent += `${escapeCSV(order.timeString || '')},${escapeCSV("#" + (order.number || ''))},${escapeCSV(order.paymentMethod || '現金')},${escapeCSV(baseItemsStr || itemsStr)},${escapeCSV(order.adminNote || '')},${escapeCSV("$" + baseAmount)}\n`;
                     addonPayments.forEach(addon => {
                         const addonItemsStr = (addon.items || []).map(item => `${item.name}${item.options?.length ? `(${item.options.join(',')})` : ''} x${item.qty}`).join(' ； ');
                         csvContent += `${escapeCSV(order.timeString || '')},${escapeCSV("#" + (order.number || '') + ' 加點')},${escapeCSV(addon.paymentMethod || '現金')},${escapeCSV(addonItemsStr || '[加點]')},${escapeCSV('加點付款')},${escapeCSV("$" + (Number(addon.amount) || 0))}\n`;
@@ -2351,17 +2334,17 @@ if (menuItem && menuItem.stock !== null && menuItem.stock !== '' && menuItem.sto
     push(dbRef(db, 'orders'), {
         branchId, branchName: branchName.value,
         number: finalNumber, items: newCartItems, checkoutOptions: chosenCheckoutOptions, 
-        total: Number(posFinalTotal.value) || 0, status: 'paid', stockDeducted: true, paidAt: serverTimestamp(), paymentMethod: posPaymentMethod.value, note: posNote.value, 
+        total: Number(posFinalTotal.value) || 0, status: 'paid', stockDeducted: true, paidAt: serverTimestamp(), paymentMethod: posPaymentMethod.value, 
         createdAt: serverTimestamp(),
         timeString: `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`, 
         dateString: todayStr
     });
 
-    posCart.value = {}; posPhoneSuffix.value = ''; posNote.value = ''; posSelectedCheckoutOptions.value = [];
+    posCart.value = {}; posPhoneSuffix.value = ''; posSelectedCheckoutOptions.value = [];
     isPosModalOpen.value = false; isPosCheckoutView.value = false; 
 };
 
-            const updateOrderNote = (order) => { update(dbRef(db), { [`orders/${order.key}/note`]: order.note || '' }); };
+            const updateAdminOrderNote = (order) => { update(dbRef(db), { [`orders/${order.key}/adminNote`]: order.adminNote || '' }); };
             const toggleShopStatus = () => { const next = !shopIsOpen.value; update(rawDbRef(db), { [`branches/${branchId}/shopStatus`]: next, [`branchConfig/${branchId}/shopStatus`]: next }); };
             let orderFilterTimer = null;
             const filterOrdersByDate = () => {
@@ -2506,8 +2489,20 @@ const removeMenuItem = (item) => {
                 return Object.values(groups);
             };
             const refundMethodSelections = ref({});
+            const expandedOrderAmounts = ref({});
+            const toggleOrderAmountDetails = (order) => {
+                expandedOrderAmounts.value = { ...expandedOrderAmounts.value, [order.key]: !expandedOrderAmounts.value[order.key] };
+            };
+            const getCompletedRefundAmount = (order) => getRefundRecords(order).filter(r => r.status === 'completed').reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+            const getTotalRefundAmount = (order) => getRefundRecords(order).reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+            const getOrderNetAmount = (order) => Math.max(0, getBaseOrderAmount(order) + getAddonOrderAmount(order) - getTotalRefundAmount(order));
+            const hasOrderAmountAnomaly = (order) => {
+                const gross = getBaseOrderAmount(order) + getAddonOrderAmount(order);
+                const expectedNet = Math.max(0, gross - getTotalRefundAmount(order));
+                return getTotalRefundAmount(order) > gross + 0.001 ||
+                    Math.abs(expectedNet - (Number(order?.total) || 0)) > 0.01;
+            };
             const getPendingRefundAmount = (order) => getRefundRecords(order).filter(r => r.status !== 'completed').reduce((sum,r) => sum + (Number(r.amount) || 0), 0);
-            const getPendingRefundCount = (order) => getRefundRecords(order).filter(r => r.status !== 'completed').length;
             const formatRecordTime = (value) => {
                 const n = Number(value);
                 if (!n) return '時間未記錄';
@@ -2520,19 +2515,15 @@ const removeMenuItem = (item) => {
                 const addonReady = Object.values(order?.addonPayments || {}).every(payment => (payment.items || []).every(i => i.ready === true || Number(i.readyQty || 0) >= Number(i.qty || 0)));
                 return mainItems.length + Object.values(order?.addonPayments || {}).reduce((n,p)=>n+(p.items||[]).length,0) > 0 && mainReady && addonReady;
             };
-            const canCompleteOrder = (order) => order?.status === 'paid' && getPendingRefundCount(order) === 0;
+            const canCompleteOrder = (order) => order?.status === 'paid' && getPendingRefundGroups(order).length === 0;
             const isCancellationReady = (order) => order?.status === 'paid'
                 && order.cancelAllRequested === true
-                && getPendingRefundCount(order) === 0
+                && getPendingRefundGroups(order).length === 0
                 && countRemainingOrderItems(order) === 0;
             const openCancelSelector = (order, source, index, addonKey = null) => {
-                const item = source === 'addon'
-                    ? order?.addonPayments?.[addonKey]?.items?.[index]
-                    : source === 'checkout'
-                        ? order?.checkoutOptions?.[index]
-                        : order?.items?.[index];
+                const item = source === 'addon' ? order?.addonPayments?.[addonKey]?.items?.[index] : order?.items?.[index];
                 if (!item) return;
-                cancelSelection.value = { ...cancelSelection.value, [order.key]: { source, index, addonKey, itemUid: item.uid || null, itemName: item.name || '', itemPrice: Number(item.price) || 0, qty: 1, max: source === 'checkout' ? 1 : (Number(item.qty) || 1) } };
+                cancelSelection.value = { ...cancelSelection.value, [order.key]: { source, index, addonKey, itemUid: item.uid || null, itemName: item.name || '', itemPrice: Number(item.price) || 0, qty: 1, max: Number(item.qty) || 1, reason: '' } };
             };
             const adjustCancelQty = (order, delta) => {
                 const selection = cancelSelection.value[order.key];
@@ -2542,6 +2533,7 @@ const removeMenuItem = (item) => {
             const countRemainingOrderItems = (order) => {
                 const mainItems = Array.isArray(order?.items) ? order.items : [];
                 let count = mainItems.reduce((sum, item) => sum + (Number(item.qty) || 0), 0);
+                count += Array.isArray(order?.checkoutOptions) ? order.checkoutOptions.length : 0;
                 Object.entries(order?.addonPayments || {}).forEach(([key, payment]) => {
                     (Array.isArray(payment?.items) ? payment.items : []).forEach((item, index) => {
                         const mirrored = mainItems.some(parentItem =>
@@ -2550,8 +2542,8 @@ const removeMenuItem = (item) => {
                         );
                         if (!mirrored) count += Number(item.qty) || 0;
                     });
+                    count += Array.isArray(payment?.checkoutOptions) ? payment.checkoutOptions.length : 0;
                 });
-                count += (Array.isArray(order?.checkoutOptions) ? order.checkoutOptions.length : 0);
                 return count;
             };
 
@@ -2564,15 +2556,14 @@ const removeMenuItem = (item) => {
                 try {
                     const freshSnap = await get(dbRef(db, `orders/${order.key}`));
                     const freshOrder = freshSnap.val();
-                    if (!freshOrder || !['paid', 'cancel_requested'].includes(freshOrder.status)) {
+                    if (!freshOrder || !['paid', 'cancel_requested', 'done', 'archived'].includes(freshOrder.status)) {
                         alert('訂單狀態已更新，請重新整理後再操作。');
                         return;
                     }
 
                     const isAddon = selection.source === 'addon';
-                    const isCheckoutOption = selection.source === 'checkout';
                     const addonKey = selection.addonKey || null;
-                    const sourceItems = isAddon ? (freshOrder.addonPayments?.[addonKey]?.items || []) : isCheckoutOption ? (freshOrder.checkoutOptions || []) : (freshOrder.items || []);
+                    const sourceItems = isAddon ? (freshOrder.addonPayments?.[addonKey]?.items || []) : (freshOrder.items || []);
                     const selectedIndex = selection.itemUid
                         ? sourceItems.findIndex(i => i.uid === selection.itemUid)
                         : Number(selection.index);
@@ -2586,7 +2577,7 @@ const removeMenuItem = (item) => {
                     }
 
                     const qty = Number(selection.qty);
-                    if (!Number.isInteger(qty) || qty < 1 || qty > (isCheckoutOption ? 1 : (Number(previewItem.qty) || 0))) {
+                    if (!Number.isInteger(qty) || qty < 1 || qty > (Number(previewItem.qty) || 0)) {
                         alert('取消份數已超過目前可取消數量，請重新選取。');
                         return;
                     }
@@ -2595,9 +2586,7 @@ const removeMenuItem = (item) => {
                     const paymentForAddon = isAddon ? { ...(freshOrder.addonPayments?.[addonKey] || {}) } : null;
                     const isLastAddonItem = isAddon && sourceItems.length === 1 && qty >= Number(previewItem.qty || 0);
                     const sourcePaymentMethod = (isAddon ? paymentForAddon?.paymentMethod : freshOrder.paymentMethod) === 'LINE Pay' ? 'LINE Pay' : '現金';
-                    const amount = isLastAddonItem
-                        ? Math.max(0, Number(paymentForAddon?.amount) || ((Number(previewItem.price) || 0) * qty))
-                        : Math.max(0, (Number(previewItem.price) || 0) * qty);
+                    const amount = Math.max(0, (Number(previewItem.price) || 0) * qty);
                     const remainingOrderAmount = Math.max(0, Number(freshOrder.total) || 0);
                     if (!Number.isFinite(amount) || amount < 0 || amount > remainingOrderAmount) {
                         alert(`退款金額異常，已暫停取消，避免超額退款。
@@ -2607,10 +2596,10 @@ const removeMenuItem = (item) => {
                         return;
                     }
                     if (!confirm(`確認取消「${previewItem.name || '餐點'} ×${qty}」？
-本次待退款 $${amount.toLocaleString('zh-TW')}。`)) return;
+本次待退款 $${amount.toLocaleString('zh-TW')}。${selection.reason ? `\n退款原因：${selection.reason}` : ''}`)) return;
 
                     // 庫存交易獨立於訂單交易；若訂單交易未提交，會反向補償。
-                    if (hasStockBeenDeducted(freshOrder) && !freshOrder.stockRestored) {
+                    if (['paid', 'cancel_requested'].includes(freshOrder.status) && hasStockBeenDeducted(freshOrder) && !freshOrder.stockRestored) {
                         stockItem = { ...previewItem, qty };
                         const stockOk = await adjustOrderStock({ items: [stockItem] }, 1);
                         if (!stockOk) { alert('庫存回補失敗，餐點尚未取消。'); return; }
@@ -2622,31 +2611,37 @@ const removeMenuItem = (item) => {
                     let abortReason = '訂單資料已被其他操作更新，請重新選取品項後再試。';
 
                     const result = await runTransaction(dbRef(db, `orders/${order.key}`), current => {
-                        if (!current || !['paid', 'cancel_requested'].includes(current.status)) {
+                        if (!current || !['paid', 'cancel_requested', 'done', 'archived'].includes(current.status)) {
                             abortReason = '訂單狀態已變更，取消操作未完成。';
                             return;
                         }
                         const nextMain = (current.items || []).map(i => ({ ...i }));
                         const nextPayments = JSON.parse(JSON.stringify(current.addonPayments || {}));
-                        const nextCheckoutOptions = Array.isArray(current.checkoutOptions) ? [...current.checkoutOptions] : [];
-                        const currentSource = isAddon ? (nextPayments[addonKey]?.items || []) : isCheckoutOption ? nextCheckoutOptions : nextMain;
+                        const currentSource = isAddon ? (nextPayments[addonKey]?.items || []) : nextMain;
                         const currentIndex = selection.itemUid ? currentSource.findIndex(i => i.uid === selection.itemUid) : selectedIndex;
                         const currentItem = currentSource[currentIndex];
                         const stillMatches = currentItem && (selection.itemUid
                             ? currentItem.uid === selection.itemUid
                             : currentItem.name === selection.itemName && Number(currentItem.price || 0) === Number(selection.itemPrice || 0));
-                        if (!stillMatches || (!isCheckoutOption && Number(currentItem.qty || 0) < qty)) {
+                        if (!stillMatches || Number(currentItem.qty || 0) < qty) {
                             abortReason = '這筆餐點已被其他操作修改，為避免取消錯誤品項，請重新選取。';
                             return;
                         }
 
                         const currentPayment = isAddon ? { ...(nextPayments[addonKey] || {}) } : null;
+                        if (current.originalBaseTotal === undefined) {
+                            const addonGross = Object.values(current.addonPayments || {}).reduce((sum, p) => sum + (Number(p?.originalAmount ?? p?.amount) || 0), 0);
+                            current.originalBaseTotal = current.baseTotal !== undefined ? (Number(current.baseTotal) || 0) : Math.max(0, (Number(current.total) || 0) - addonGross);
+                        }
+                        if (isAddon && currentPayment && currentPayment.originalAmount === undefined) currentPayment.originalAmount = Number(currentPayment.amount) || 0;
                         const currentIsLastAddon = isAddon && currentSource.length === 1 && qty >= Number(currentItem.qty || 0);
-                        const calculatedAmount = currentIsLastAddon
-                            ? Math.max(0, Number(currentPayment?.amount) || ((Number(currentItem.price) || 0) * qty))
-                            : Math.max(0, (Number(currentItem.price) || 0) * qty);
-                        if (Math.abs(calculatedAmount - amount) > 0.001 || calculatedAmount > (Number(current.total) || 0)) {
-                            abortReason = '訂單金額已變動，取消操作已停止，請重新確認金額。';
+                        const calculatedAmount = Math.max(0, (Number(currentItem.price) || 0) * qty);
+                        const currentAddonTotal = Object.values(current.addonPayments || {}).reduce((sum, payment) => sum + (Number(payment?.amount) || 0), 0);
+                        const sourceAvailableAmount = isAddon
+                            ? (Number(currentPayment?.amount) || 0)
+                            : Math.max(0, current.baseTotal !== undefined ? (Number(current.baseTotal) || 0) : (Number(current.total) || 0) - currentAddonTotal);
+                        if (Math.abs(calculatedAmount - amount) > 0.001 || calculatedAmount > sourceAvailableAmount + 0.001) {
+                            abortReason = '該筆交易可退款金額不足或資料已變動，取消操作已停止，請重新確認金額。';
                             return;
                         }
 
@@ -2654,12 +2649,8 @@ const removeMenuItem = (item) => {
                         if (qty >= Number(currentItem.qty || 0)) nextSource.splice(currentIndex, 1);
                         else nextSource[currentIndex].qty = Number(currentItem.qty) - qty;
 
-                        if (isCheckoutOption) {
-                            nextCheckoutOptions.splice(currentIndex, 1);
-                            current.checkoutOptions = nextCheckoutOptions;
-                        } else if (isAddon) {
-                            if (currentIsLastAddon) delete nextPayments[addonKey];
-                            else nextPayments[addonKey] = {
+                        if (isAddon) {
+                            nextPayments[addonKey] = {
                                 ...currentPayment,
                                 items: nextSource,
                                 amount: Math.max(0, (Number(currentPayment.amount) || 0) - amount)
@@ -2678,24 +2669,20 @@ const removeMenuItem = (item) => {
                             }
                             current.items = nextMain;
                             current.addonPayments = nextPayments;
-                        } else if (!isCheckoutOption) {
+                        } else {
                             current.items = nextSource;
                             if (current.baseTotal !== undefined) current.baseTotal = Math.max(0, (Number(current.baseTotal) || 0) - amount);
-                        } else if (current.baseTotal !== undefined) {
-                            current.baseTotal = Math.max(0, (Number(current.baseTotal) || 0) - amount);
                         }
 
                         current.total = Math.max(0, (Number(current.total) || 0) - amount);
                         current.cancelAllRequested = countRemainingOrderItems(current) === 0;
 
                         const recordItems = [{ name: currentItem.name || '', qty, unitPrice: Number(currentItem.price) || 0 }];
-                        if (currentIsLastAddon && (currentPayment?.checkoutOptions || []).length) {
-                            currentPayment.checkoutOptions.forEach(opt => recordItems.push({ name: `附加服務：${opt.name}`, qty: 1, unitPrice: Number(opt.price) || 0 }));
-                        }
                         const records = getRefundRecords(current).map(r => ({ ...r }));
                         records.push({
                             id: recordId, items: recordItems, amount, status: 'pending', method: '現金',
-                            sourcePaymentMethod, createdAt, addonPaymentKey: addonKey, stockRestored
+                            sourcePaymentMethod, createdAt, addonPaymentKey: addonKey, stockRestored,
+                            reason: (current.status === 'done' || current.status === 'archived') ? (selection.reason || '') : ''
                         });
                         current.refundRecords = records;
                         current.refundStatus = 'pending';
@@ -2727,6 +2714,87 @@ const removeMenuItem = (item) => {
                     cancellationLocks.value = nextLocks;
                 }
             };
+            const cancelCheckoutOption = async (order, source, optionIndex, addonKey = null) => {
+                if (!order?.key) return;
+                try {
+                    const snap = await get(dbRef(db, `orders/${order.key}`));
+                    const fresh = snap.val();
+                    if (!fresh || !['paid', 'cancel_requested', 'done', 'archived'].includes(fresh.status)) return;
+                    const options = source === 'addon'
+                        ? (fresh.addonPayments?.[addonKey]?.checkoutOptions || [])
+                        : (fresh.checkoutOptions || []);
+                    const option = options[optionIndex];
+                    if (!option) return;
+                    const amount = Math.max(0, Number(option.price) || 0);
+                    const sourcePaymentMethod = source === 'addon'
+                        ? (fresh.addonPayments?.[addonKey]?.paymentMethod === 'LINE Pay' ? 'LINE Pay' : '現金')
+                        : (fresh.paymentMethod === 'LINE Pay' ? 'LINE Pay' : '現金');
+                    if (!confirm(`確認取消附加服務「${option.name || '附加服務'}」？\\n本次待退款 $${amount.toLocaleString('zh-TW')}。`)) return;
+                    const recordId = `rf_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+                    const createdAt = Date.now();
+                    const result = await runTransaction(dbRef(db, `orders/${order.key}`), current => {
+                        if (!current || !['paid', 'cancel_requested', 'done', 'archived'].includes(current.status)) return;
+                        const currentOptions = source === 'addon'
+                            ? (current.addonPayments?.[addonKey]?.checkoutOptions || [])
+                            : (current.checkoutOptions || []);
+                        const target = option.id
+                            ? currentOptions.findIndex(o => o.id === option.id)
+                            : currentOptions.findIndex((o, i) => i === optionIndex && o.name === option.name && Number(o.price || 0) === amount);
+                        if (target < 0) return;
+                        const selected = currentOptions[target];
+                        if (Math.max(0, Number(selected.price) || 0) !== amount) return;
+                        const sourceAvailable = source === 'addon'
+                            ? (Number(current.addonPayments?.[addonKey]?.amount) || 0)
+                            : Math.max(0, (Number(current.total) || 0) - Object.values(current.addonPayments || {}).reduce((sum, p) => sum + (Number(p?.amount) || 0), 0));
+                        if (amount > sourceAvailable + 0.001) return;
+                        const nextOptions = currentOptions.filter((_, i) => i !== target);
+                        const paymentMethod = source === 'addon'
+                            ? (current.addonPayments?.[addonKey]?.paymentMethod === 'LINE Pay' ? 'LINE Pay' : '現金')
+                            : (current.paymentMethod === 'LINE Pay' ? 'LINE Pay' : '現金');
+                        if (source === 'addon') {
+                            const payment = { ...(current.addonPayments?.[addonKey] || {}) };
+                            if (payment.originalAmount === undefined) payment.originalAmount = Number(payment.amount) || 0;
+                            payment.checkoutOptions = nextOptions;
+                            payment.amount = Math.max(0, (Number(payment.amount) || 0) - amount);
+                            if (!(payment.items || []).length && !nextOptions.length) {
+                                // Keep the payment record so its original transaction remains traceable.
+                                payment.items = [];
+                            }
+                            current.addonPayments = { ...(current.addonPayments || {}), [addonKey]: payment };
+                        } else {
+                            if (current.originalBaseTotal === undefined) {
+                                const addonGross = Object.values(current.addonPayments || {}).reduce((sum, p) => sum + (Number(p?.originalAmount ?? p?.amount) || 0), 0);
+                                current.originalBaseTotal = current.baseTotal !== undefined ? (Number(current.baseTotal) || 0) : Math.max(0, (Number(current.total) || 0) - addonGross);
+                            }
+                            current.checkoutOptions = nextOptions;
+                            if (current.baseTotal !== undefined) current.baseTotal = Math.max(0, (Number(current.baseTotal) || 0) - amount);
+                        }
+                        current.total = Math.max(0, (Number(current.total) || 0) - amount);
+                        const records = getRefundRecords(current).map(r => ({ ...r }));
+                        records.push({
+                            id: recordId,
+                            items: [{ name: `附加服務：${selected.name || '附加服務'}`, qty: 1, unitPrice: amount }],
+                            amount,
+                            status: 'pending',
+                            method: '現金',
+                            sourcePaymentMethod: paymentMethod,
+                            createdAt,
+                            addonPaymentKey: source === 'addon' ? addonKey : null,
+                            reason: ''
+                        });
+                        current.refundRecords = records;
+                        current.refundStatus = 'pending';
+                        current.refundDue = records.filter(r => r.status !== 'completed').reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+                        current.lastItemRemovedAt = createdAt;
+                        current.cancelAllRequested = countRemainingOrderItems(current) === 0;
+                        return current;
+                    });
+                    if (!result.committed) alert('附加服務資料已更新，請重新整理後再試。');
+                } catch (error) {
+                    alert('取消附加服務失敗：' + (error?.message || error));
+                }
+            };
+
             const markRefundGroupCompleted = async (order, sourceMethod, selectedMethod = null) => {
                 if (!order?.key) return;
                 if (sourceMethod === 'LINE Pay' && !['LINE Pay', '現金'].includes(selectedMethod)) {
@@ -2792,14 +2860,14 @@ ${itemSummary || '取消品項'}
                     const freshSnap = await get(dbRef(db, `orders/${order.key}`));
                     const freshOrder = freshSnap.val();
                     if (!freshOrder || freshOrder.status !== 'paid') { alert('訂單狀態已變更，請重新確認。'); return; }
-                    if (getPendingRefundCount(freshOrder) > 0) { alert('退款尚未全部完成，暫時不能確認取消。'); return; }
+                    if (getPendingRefundGroups(freshOrder).length > 0) { alert('退款尚未全部完成，暫時不能確認取消。'); return; }
                     if (freshOrder.cancelAllRequested !== true || countRemainingOrderItems(freshOrder) !== 0) {
                         alert('這筆訂單尚未完成整筆取消流程，無法確認取消。'); return;
                     }
                     if (!confirm(`確認取消訂單 #${freshOrder.number}？此操作不會叫號，顧客端將顯示訂單已取消。`)) return;
                     const cancelLock = await runTransaction(dbRef(db, `orders/${order.key}`), current => {
                         if (!current || current.status !== 'paid' || current.cancelAllRequested !== true) return;
-                        if (getPendingRefundCount(current) > 0 || countRemainingOrderItems(current) !== 0) return;
+                        if (getPendingRefundGroups(current).length > 0 || countRemainingOrderItems(current) !== 0) return;
                         return { ...current, status: 'cancelled', cancelledAt: Date.now(), cancellationCompletedAt: Date.now() };
                     });
                     if (!cancelLock.committed) { alert('訂單資料已更新，請重新確認取消狀態。'); return; }
@@ -2812,7 +2880,7 @@ ${itemSummary || '取消品項'}
                     const freshSnap = await get(dbRef(db, `orders/${order.key}`));
                     const freshOrder = freshSnap.val();
                     if (!freshOrder || freshOrder.status !== 'paid') { alert('訂單狀態已變更，請重新確認。'); return; }
-                    if (getPendingRefundCount(freshOrder) > 0) { alert('這筆訂單還有退款尚未完成，暫時不能叫號出餐或結案。'); return; }
+                    if (getPendingRefundGroups(freshOrder).length > 0) { alert('這筆訂單還有退款尚未完成，暫時不能叫號出餐或結案。'); return; }
                     const lock = await runTransaction(dbRef(db, `orders/${order.key}`), current => {
                         if (!current || current.status !== 'paid') return;
                         const pending = Array.isArray(current.refundRecords) ? current.refundRecords.some(r => r.status !== 'completed') : Number(current.refundDue || 0) > 0;
@@ -2850,12 +2918,12 @@ ${itemSummary || '取消品項'}
                     const parent = filteredOrders.value.find(o => o.key === order.parentKey);
                     if (parent) {
                         const mergedItems = [...(parent.items || [])];
-                        (Array.isArray(order.items) ? order.items : []).forEach((item, addonItemIndex) => { mergedItems.push({ ...item, name: (item.name || '未命名餐點') + ' [加點]', ready: false, readyQty: 0, addonPaymentKey: order.key, addonItemIndex }); });
+                        order.items.forEach((item, addonItemIndex) => { mergedItems.push({ ...item, name: item.name + ' [加點]', ready: false, readyQty: 0, addonPaymentKey: order.key, addonItemIndex }); });
                         const updates = {};
                         updates[`orders/${parent.key}/items`] = mergedItems;
                         updates[`orders/${parent.key}/baseTotal`] = parent.baseTotal !== undefined ? Number(parent.baseTotal) : (Number(parent.total) || 0);
                         updates[`orders/${parent.key}/total`] = (Number(parent.total) || 0) + (Number(order.total) || 0);
-                        if (order.note) updates[`orders/${parent.key}/note`] = parent.note ? `${parent.note} + ${order.note}` : order.note;
+                        if (order.adminNote) updates[`orders/${parent.key}/adminNote`] = parent.adminNote;
                         updates[`orders/${parent.key}/addonPayments/${order.key}`] = { paymentMethod: selectedMethod, amount: Number(order.total) || 0, items: order.items || [], checkoutOptions: order.checkoutOptions || [], timeString: order.timeString || '', paidAt: Date.now() };
                         updates[`orders/${parent.key}/stockDeducted`] = true;
                         if (parent.status === 'done') updates[`orders/${parent.key}/status`] = 'paid';
@@ -2928,7 +2996,7 @@ ${itemSummary || '取消品項'}
             };
 
             const archiveOrder = async (order) => {
-                if (order.status !== 'done' || getPendingRefundCount(order) > 0) { alert('尚有退款未完成，無法結案。'); return; }
+                if (order.status !== 'done' || getPendingRefundGroups(order).length > 0) { alert('尚有退款未完成，無法結案。'); return; }
                 if (!confirm(`確認 #${order.number} 已經取餐完成？`)) return;
                 await update(dbRef(db), { [`orders/${order.key}/status`]: 'archived', [`orders/${order.key}/archivedAt`]: serverTimestamp() });
                 const current = await get(dbRef(db, 'currentCallingNumber'));
@@ -2968,12 +3036,19 @@ const deleteOrder = async (order) => {
 
 const getAddonPayments = (order) => Object.entries(order?.addonPayments || {}).map(([key, payment]) => ({ key, ...payment }));
 const getBaseOrderAmount = (order) => {
-    if (order?.baseTotal !== undefined && order?.baseTotal !== null) return Math.max(0, Number(order.baseTotal) || 0);
-    const addonTotal = Object.values(order?.addonPayments || {}).reduce((sum, payment) => sum + (Number(payment?.amount) || 0), 0);
-    return Math.max(0, (Number(order?.total) || 0) - addonTotal);
+    if (order?.originalBaseTotal !== undefined && order?.originalBaseTotal !== null) return Math.max(0, Number(order.originalBaseTotal) || 0);
+    const records = getRefundRecords(order);
+    const mainRefunds = records.filter(record => !record.addonPaymentKey).reduce((sum, record) => sum + (Number(record.amount) || 0), 0);
+    const addonCurrent = Object.values(order?.addonPayments || {}).reduce((sum, payment) => sum + (Number(payment?.amount) || 0), 0);
+    if (order?.baseTotal !== undefined && order?.baseTotal !== null) return Math.max(0, (Number(order.baseTotal) || 0) + mainRefunds);
+    return Math.max(0, (Number(order?.total) || 0) + mainRefunds - addonCurrent);
 };
 const getAddonOrderAmount = (order) =>
-    Object.values(order?.addonPayments || {}).reduce((sum, payment) => sum + (Number(payment?.amount) || 0), 0);
+    Object.entries(order?.addonPayments || {}).reduce((sum, [key, payment]) => {
+        if (payment?.originalAmount !== undefined && payment?.originalAmount !== null) return sum + (Number(payment.originalAmount) || 0);
+        const addonRefunds = getRefundRecords(order).filter(record => record.addonPaymentKey === key).reduce((n, record) => n + (Number(record.amount) || 0), 0);
+        return sum + (Number(payment?.amount) || 0) + addonRefunds;
+    }, 0);
 
 const getMainOrderItems = (order) => (order?.items || [])
     .map((item, index) => ({ item, index }))
@@ -3066,7 +3141,7 @@ const toggleItemReady = (order, itemIndex) => {
             return { 
                 shopName, isLoggedIn, loginUser, loginPass, loginError, checkLogin, logout,
                 branchId, branchNames, branchName, branchOrderUrl, switchBranch, activeBranches, archivedBranches, showBranchManager, newBranchName, branchManagerBusy, createBranch, archiveBranch, restoreBranch, deleteBranch, editBranchName, exportBranchExcel,
-                selectedDate, isToday, formattedDateString, pendingOrders, processingOrders, historyOrders, cancelledOrders, refundOrders, markRefundGroupCompleted, getRefundRecords, getPendingRefundAmount, getPendingRefundCount, getPendingRefundGroups, getRefundSourceMethod, refundMethodSelections, formatRecordTime, canCompleteOrder, isCancellationReady, areAllItemsReady, cancelSelection, openCancelSelector, adjustCancelQty, confirmItemCancellation, getAddonPayments, getBaseOrderAmount, getAddonOrderAmount, getMainOrderItems, toggleAddonItemReady, deleteAddonPaymentItem,
+                selectedDate, isToday, formattedDateString, pendingOrders, processingOrders, historyOrders, cancelledOrders, refundOrders, markRefundGroupCompleted, getRefundRecords, getPendingRefundAmount, getPendingRefundGroups, getRefundSourceMethod, refundMethodSelections, expandedOrderAmounts, toggleOrderAmountDetails, getCompletedRefundAmount, getTotalRefundAmount, getOrderNetAmount, hasOrderAmountAnomaly, formatRecordTime, canCompleteOrder, isCancellationReady, areAllItemsReady, cancelSelection, openCancelSelector, adjustCancelQty, confirmItemCancellation, cancelCheckoutOption, getAddonPayments, getBaseOrderAmount, getAddonOrderAmount, getMainOrderItems, toggleAddonItemReady, deleteAddonPaymentItem,
                 dailyRevenue, cashRevenue, linePayRevenue, completedOrdersCount, reportRefundRecords, salesReport, showReport, updateStatus, exportCombinedReport, cancelRequestedOrders, approveCancellation, rejectCancellation, archiveOrder,
                 shopIsOpen, toggleShopStatus, deleteOrder, deleteHistoryOrder, deleteOrderItem, toggleItemReady,
                 deleteAllOrdersByDate, currentTab, frontTab, isDesktop, menuSettings, 
@@ -3075,8 +3150,8 @@ const toggleItemReady = (order, itemIndex) => {
                 sharedOptionGroups, addSharedGroup, removeSharedGroup, importSharedGroup, 
                 saveFrontEndSettings, copyMenuFromA, addMenuItem, moveMenuUp, moveMenuDown, 
                 addOptionGroup, removeOptionGroup, addOption, removeOption, removeMenuItem, filteredOrders, 
-                posCart, posPhoneSuffix, posNote, posPaymentMethod, posSelectedItem, posSelections, activeMenuSettings,
-                posCartCount, posCartTotal, addPosCart, confirmPosAddOptions, handlePosSelect, isPosOptionSelected, increasePosCart, decreasePosCart, removePosCartItem, submitPosOrder, updateOrderNote,
+                posCart, posPhoneSuffix, posPaymentMethod, posSelectedItem, posSelections, activeMenuSettings,
+                posCartCount, posCartTotal, addPosCart, confirmPosAddOptions, handlePosSelect, isPosOptionSelected, increasePosCart, decreasePosCart, removePosCartItem, submitPosOrder, updateAdminOrderNote,
                 recallOrder, marqueeSettings, showPrepStats, preparationStats, expandedPrepItems, togglePrepItem,
                 showSearchModal, searchQuery, searchStatus, searchResults, isMenuCompactMode, selectedMenuCategory, filteredMenuSettings, inactiveMenuSettings, moveMenuUpFiltered, moveMenuDownFiltered, moveCategoryUp, moveCategoryDown, scrollToTop,
                 activeCategoryTab, isMenuNoticeOpen, checkoutSettings, checkoutGroups, sharedImageLibrary, showImagePicker, imagePickerTarget, newLibraryImage, imageLibraryMessage, openImagePicker, closeImagePicker, selectLibraryImage, addLibraryImage, copyImageUrl, deleteLibraryImage, addCheckoutGroup, removeCheckoutGroup, addCheckoutGroupOption, removeCheckoutGroupOption, activeCheckoutOptions, checkoutOptionGroups, posSelectedCheckoutOptions, togglePosCheckoutOption, posFinalTotal, isPosCheckoutOptionsOpen, isPosModalOpen, isPosCheckoutView, isConnected,
