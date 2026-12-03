@@ -58,6 +58,14 @@
         .nav-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
         .drawer-enter-active, .drawer-leave-active { transition: transform 0.25s ease; }
         .drawer-enter-from, .drawer-leave-to { transform: translateX(100%); }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(12px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
     </style>
 <script>
     const urlParams = new URLSearchParams(window.location.search);
@@ -163,7 +171,7 @@
                                     <div class="flex items-center gap-2">
                                         <span class="text-sm font-bold text-stone-700">${{ (Number(item.price) * Number(item.qty || 0)).toLocaleString('zh-TW') }}</span>
                                         <span class="text-sm font-bold text-stone-500">x{{ item.qty }}</span>
-                                        <button @click.stop.prevent="deleteOrderItem(order, entry.index)" class="text-stone-300 hover:text-red-400 p-2 -mr-2 active:scale-90 touch-manipulation">
+                                        <button @click.stop.prevent="deleteOrderItem(order, idx)" class="text-stone-300 hover:text-red-400 p-2 -mr-2 active:scale-90 touch-manipulation">
                                             <span class="material-icons-round text-sm pointer-events-none">close</span>
                                         </button>
                                     </div>
@@ -183,7 +191,7 @@
                             
                             <div class="mt-2 pt-2 border-t border-dashed border-stone-200">
                                 <label class="block text-[10px] font-bold text-stone-500 mb-1">後台訂單備註（僅店員可見）</label>
-                                <input type="text" v-model="order.adminNote" @blur="updateAdminOrderNote(order)" placeholder="僅供店內備註..." class="w-full bg-stone-50 border rounded px-2 py-1.5 text-xs">
+                                <input type="text" :value="order.adminNote || ''" @change="updateAdminOrderNote(order, $event.target.value)" placeholder="僅供店內備註..." class="w-full bg-stone-50 border rounded px-2 py-1.5 text-xs">
                             </div>
                             <!-- 收款雙按鈕 (低彩度素色設計) -->
                             <div v-if="isToday" class="mt-3 flex gap-2">
@@ -297,7 +305,7 @@
                                 <label class="block text-[10px] font-bold text-stone-500 mb-1">後台訂單備註（僅店員可見）</label>
                                 <div class="flex items-center bg-white/80 rounded p-1.5 gap-1.5">
                                     <span class="material-icons-round text-stone-400 text-xs">edit_note</span>
-                                    <input type="text" v-model="order.adminNote" @blur="updateAdminOrderNote(order)" placeholder="僅供店內備註..." class="w-full bg-transparent text-xs text-stone-700 outline-none font-medium">
+                                    <input type="text" :value="order.adminNote || ''" @change="updateAdminOrderNote(order, $event.target.value)" placeholder="僅供店內備註..." class="w-full bg-transparent text-xs text-stone-700 outline-none font-medium">
                                 </div>
                             </div>
                             <div v-if="getPendingRefundGroups(order).length" class="mt-2 p-2 rounded-lg border border-orange-200 bg-orange-50/80" @click.stop>
@@ -388,7 +396,7 @@
                             <div class="flex justify-between border-t border-rose-100 mt-2 pt-2"><b>加點金額</b><b>${{ Number(addon.amount||0).toLocaleString('zh-TW') }}</b></div>
                         </div>
                         <div v-if="order.checkoutOptions && order.checkoutOptions.length" class="mt-2 pt-2 border-t border-stone-100 text-xs text-stone-500"><div v-for="(opt,idx) in order.checkoutOptions" :key="opt.id || idx" class="flex justify-between items-center"><span>🛒 {{ opt.name }}・${{ Number(opt.price || 0).toLocaleString('zh-TW') }}</span><button @click.stop="cancelCheckoutOption(order, 'main', idx)" class="px-2 py-1 rounded-md border border-red-200 bg-white text-[10px] font-bold text-red-600 whitespace-nowrap">取消／退款</button></div></div>
-                        <div class="mt-2 pt-2 border-t border-dashed"><label class="block text-[10px] font-bold text-stone-500 mb-1">後台訂單備註（僅店員可見）</label><input type="text" v-model="order.adminNote" @blur="updateAdminOrderNote(order)" placeholder="僅供店內備註..." class="w-full bg-stone-50 border rounded px-2 py-1.5 text-xs"></div>
+                        <div class="mt-2 pt-2 border-t border-dashed"><label class="block text-[10px] font-bold text-stone-500 mb-1">後台訂單備註（僅店員可見）</label><input type="text" :value="order.adminNote || ''" @change="updateAdminOrderNote(order, $event.target.value)" placeholder="僅供店內備註..." class="w-full bg-stone-50 border rounded px-2 py-1.5 text-xs"></div>
                         <div v-if="getPendingRefundGroups(order).length" class="mt-2 p-2 rounded-lg border border-orange-200 bg-orange-50/80" @click.stop>
                             <p class="text-[10px] font-bold text-orange-800 mb-1">待退款項目</p>
                             <div v-for="group in getPendingRefundGroups(order)" :key="'pending-history-'+group.source" class="py-2 border-t border-orange-200 first:border-0">
@@ -1442,24 +1450,31 @@ const exportBranchExcel = async (id) => {
 const ensureLegacyBranchMigration = async () => {
     // 舊版 Rules 沒有開放資料庫根目錄讀取，因此不可 get(root)。
     // 改成逐一讀取有開放權限的舊資料節點，再搬到 branches/A。
+    // 若舊節點因 Rules/網路限制無法讀取，不阻斷後台登入與其他分店資料監聽。
     const keys = ['orders','menu','menuCategories','shopStatus','brandInfo','sharedOptionGroups','checkoutOptions','marqueeData','currentCallingNumber'];
-    const markerSnap = await get(rawDbRef(db, 'branches/A/_legacyMigrated'));
-    if (markerSnap.val() === true) return;
+    try {
+        const markerSnap = await get(rawDbRef(db, 'branches/A/_legacyMigrated'));
+        if (markerSnap.val() === true) return true;
 
-    const [legacySnaps, existingSnaps] = await Promise.all([
-        Promise.all(keys.map(key => get(rawDbRef(db, key)))),
-        Promise.all(keys.map(key => get(rawDbRef(db, `branches/A/${key}`))))
-    ]);
-    const updates = {};
-    keys.forEach((key, index) => {
-        const legacyValue = legacySnaps[index].val();
-        const existingValue = existingSnaps[index].val();
-        if ((existingValue === undefined || existingValue === null) && legacyValue !== undefined && legacyValue !== null) {
-            updates[`branches/A/${key}`] = legacyValue;
-        }
-    });
-    updates['branches/A/_legacyMigrated'] = true;
-    await update(rawDbRef(db), updates);
+        const [legacySnaps, existingSnaps] = await Promise.all([
+            Promise.all(keys.map(key => get(rawDbRef(db, key)))),
+            Promise.all(keys.map(key => get(rawDbRef(db, `branches/A/${key}`))))
+        ]);
+        const updates = {};
+        keys.forEach((key, index) => {
+            const legacyValue = legacySnaps[index].val();
+            const existingValue = existingSnaps[index].val();
+            if ((existingValue === undefined || existingValue === null) && legacyValue !== undefined && legacyValue !== null) {
+                updates[`branches/A/${key}`] = legacyValue;
+            }
+        });
+        updates['branches/A/_legacyMigrated'] = true;
+        await update(rawDbRef(db), updates);
+        return true;
+    } catch (error) {
+        console.warn('舊版資料搬移未完成，後台將繼續啟動；請確認 Firebase Rules 與舊資料讀取權限。', error);
+        return false;
+    }
 };
 
  
@@ -2365,7 +2380,11 @@ if (menuItem && menuItem.stock !== null && menuItem.stock !== '' && menuItem.sto
     isPosModalOpen.value = false; isPosCheckoutView.value = false; 
 };
 
-            const updateAdminOrderNote = (order) => { update(dbRef(db), { [`orders/${order.key}/adminNote`]: order.adminNote || '' }); };
+            const updateAdminOrderNote = (order, value) => {
+                const note = typeof value === 'string' ? value : (order.adminNote || '');
+                order.adminNote = note;
+                return update(dbRef(db), { [`orders/${order.key}/adminNote`]: note });
+            };
             const toggleShopStatus = () => { const next = !shopIsOpen.value; update(rawDbRef(db), { [`branches/${branchId}/shopStatus`]: next, [`branchConfig/${branchId}/shopStatus`]: next }); };
             let orderFilterTimer = null;
             const filterOrdersByDate = () => {
