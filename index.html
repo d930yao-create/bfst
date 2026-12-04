@@ -230,8 +230,6 @@
                     </div>
                     <div class="text-right flex flex-col items-end gap-1.5">
                         <span v-if="trackedNumber" class="px-4 py-2 rounded-full text-sm font-bold shadow-sm" :class="isTrackedNumberCalled ? 'status-done animate-pulse' : 'bg-gray-200 text-gray-600'">{{ isTrackedNumberCalled ? '可取餐' : '等待叫號' }}</span>
-
-                        
                     </div>
                 </div>
 
@@ -443,8 +441,8 @@
                 </div>
                 
                 <div v-if="!isAppending" class="mb-2 p-4 bg-stone-50 rounded-xl border border-stone-100">
-                    <label class="block text-sm font-bold text-stone-600 mb-2 text-center">請輸入手機末三碼 取餐用</label>
-                    <input type="tel" maxlength="5" v-model="phoneSuffix" placeholder="輸入末三碼" class="w-full bg-white border border-stone-200 rounded-lg p-3 text-center text-xl font-bold outline-none focus:border-brick tracking-widest text-brick">
+                    <label class="block text-sm font-bold text-stone-600 mb-2 text-center">請輸入手機末三碼（用於產生取餐號碼）</label>
+                    <input type="tel" maxlength="5" v-model="phoneSuffix" placeholder="輸入手機末三碼" class="w-full bg-white border border-stone-200 rounded-lg p-3 text-center text-xl font-bold outline-none focus:border-brick tracking-widest text-brick">
                 </div>
             </div>
 
@@ -862,19 +860,49 @@
                 }
             };
 
+            // 依台灣日期、分店獨立保留取餐號碼；每個候選號碼各自用交易鎖定。
+            const getTaiwanDateKey = (date = new Date()) => {
+                const parts = new Intl.DateTimeFormat('en-CA', {
+                    timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit'
+                }).formatToParts(date);
+                const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+                return `${values.year}${values.month}${values.day}`;
+            };
+
+            const reservePickupNumber = async (baseNumber, orderKey, dateKey) => {
+                let suffixIndex = 0;
+                while (suffixIndex <= 100000) {
+                    let suffix = '';
+                    if (suffixIndex >= 1 && suffixIndex <= 9) {
+                        suffix = String(suffixIndex);
+                    } else if (suffixIndex >= 10) {
+                        // 001 撞號後依序為 0011…0019，再接 00111、00112…
+                        suffix = `${Math.floor((suffixIndex - 10) / 9) + 1}${((suffixIndex - 10) % 9) + 1}`;
+                    }
+
+                    const candidate = `${baseNumber}${suffix}`;
+                    const candidateRef = dbRef(db, `orderNumbering/${dateKey}/${candidate}`);
+                    const result = await runTransaction(candidateRef, current => {
+                        if (current === null || current === orderKey) return orderKey;
+                        return; // 已被其他訂單保留，改試下一個候選號碼。
+                    });
+
+                    if (result.committed && result.snapshot.val() === orderKey) return candidate;
+                    suffixIndex++;
+                }
+                throw new Error('可用取餐號碼已超出系統搜尋範圍');
+            };
+
             const submitOrder = async () => {
                 let finalNumber = '';
                 const ordersRef = dbRef(db, 'orders');
 
                 if (!isAppending.value) {
                     const suffixStr = phoneSuffix.value ? phoneSuffix.value.toString().trim() : '';
-                    if (suffixStr.length < 3 || suffixStr.length > 5) {
-                        alert('為了方便取餐，請輸入手機「末三碼」或「末四碼」喔！');
+                    if (!/^\d{3}$/.test(suffixStr)) {
+                        alert('請輸入手機末三碼（限 3 位數字）喔！');
                         return;
                     }
-
-                    // 送單頁不讀取整份訂單清單，避免公開讀取顧客訂單資料；取餐號碼沿用顧客輸入。
-                    finalNumber = suffixStr;
                 }
 
                 if (isSubmitting.value) return;
@@ -891,15 +919,21 @@
                 // 顧客送出訂單時先不扣庫存；由店員確認收款、進入製作中時才統一扣庫存。
                 
                 const now = new Date();
-                const timeString = `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`;
-                const dateString = `${now.getFullYear()}/${(now.getMonth()+1).toString().padStart(2,'0')}/${now.getDate().toString().padStart(2,'0')}`;
+                const taiwanParts = new Intl.DateTimeFormat('en-CA', {
+                    timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit',
+                    hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+                }).formatToParts(now);
+                const taiwanTime = Object.fromEntries(taiwanParts.map(part => [part.type, part.value]));
+                const dateKey = getTaiwanDateKey(now);
+                const timeString = `${taiwanTime.hour}:${taiwanTime.minute}`;
+                const dateString = `${taiwanTime.year}/${taiwanTime.month}/${taiwanTime.day}`;
                 const chosenCheckoutOptions = selectedCheckoutOptions.value.map(id => {
                     return activeCheckoutOptions.value.find(o => o.id === id);
                 }).filter(o => o);
 
                 if (isAppending.value && myOrder.value && myOrder.value.key) {
                     const addonData = {
-                        ownerUid: auth.currentUser.uid,
+                        ownerUid: auth.currentUser ? auth.currentUser.uid : null,
                         branchId, branchName: brandInfo.value.name,
                         number: myOrder.value.number, parentKey: myOrder.value.key, isAddon: true, items: newCartItems,
                         checkoutOptions: chosenCheckoutOptions, total: finalTotal.value, status: 'pending', stockDeducted: false,
@@ -925,10 +959,21 @@
                     return; 
                 }
                 
+                const newRef = push(ordersRef);
+                try {
+                    // 每間分店在自己的每日節點執行交易，確保同時送單也不會取得相同號碼。
+                    finalNumber = await reservePickupNumber(phoneSuffix.value.toString().trim(), newRef.key, dateKey);
+                } catch (error) {
+                    console.error('取餐號碼保留失敗：', error);
+                    isSubmitting.value = false;
+                    alert('目前無法取得取餐號碼，訂單尚未送出，請稍後再試。\n錯誤：' + (error?.message || error));
+                    return;
+                }
+
                 const newOrderData = {
-                    ownerUid: auth.currentUser.uid,
+                    ownerUid: auth.currentUser ? auth.currentUser.uid : null,
                     branchId, branchName: brandInfo.value.name,
-                    number: finalNumber, 
+                    number: finalNumber,
                     items: newCartItems, 
                     checkoutOptions: chosenCheckoutOptions, 
                     total: finalTotal.value,                
@@ -939,7 +984,6 @@
                     dateString: dateString
                 };
 
-                const newRef = push(ordersRef);
                 try {
                     await set(newRef, newOrderData);
                 } catch (error) {
