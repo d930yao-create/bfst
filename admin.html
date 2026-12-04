@@ -3142,23 +3142,99 @@ ${itemSummary || '取消品項'}
 
             const hasStockBeenDeducted = (order) => order.stockDeducted === true || (order.stockDeducted === undefined && ['paid', 'cancel_requested', 'done'].includes(order.status));
 
+            const processFullCancellation = async (order, actor = 'staff') => {
+                if (!order?.key || cancellationLocks.value[order.key]) return;
+                cancellationLocks.value = { ...cancellationLocks.value, [order.key]: true };
+                let stockRestored = false;
+                try {
+                    const snap = await get(dbRef(db, `orders/${order.key}`));
+                    const fresh = snap.val();
+                    if (!fresh || !['paid', 'cancel_requested', 'done', 'archived'].includes(fresh.status)) {
+                        alert('訂單狀態已更新，請重新整理後再操作。');
+                        return;
+                    }
+                    const shouldRestoreStock = hasStockBeenDeducted(fresh) && !fresh.stockRestored;
+                    const amount = Math.max(0, Number(fresh.total) || 0);
+                    const refundItems = [
+                        ...(fresh.items || []).filter(i => !String(i.name || '').includes(' [加點]')),
+                        ...Object.values(fresh.addonPayments || {}).flatMap(payment => payment.items || [])
+                    ].map(item => ({ name: item.name || '餐點', qty: Number(item.qty) || 0, unitPrice: Number(item.price) || 0 }));
+                    (fresh.checkoutOptions || []).forEach(option => refundItems.push({ name: `附加服務：${option.name || '附加服務'}`, qty: 1, unitPrice: Number(option.price) || 0 }));
+                    Object.values(fresh.addonPayments || {}).forEach(payment => (payment.checkoutOptions || []).forEach(option => refundItems.push({ name: `附加服務：${option.name || '附加服務'}`, qty: 1, unitPrice: Number(option.price) || 0 })));
+                    if (!confirm(`確認整筆取消訂單 #${fresh.number}？${shouldRestoreStock ? '\n已扣庫存將一併回補。' : ''}\n待退款金額：$${amount.toLocaleString('zh-TW')}`)) return;
+
+                    if (shouldRestoreStock) {
+                        const stockOk = await adjustOrderStock(fresh, 1);
+                        if (!stockOk) { alert('庫存回補失敗，訂單尚未取消。'); return; }
+                        stockRestored = true;
+                    }
+
+                    const createdAt = Date.now();
+                    const recordId = `rf_${createdAt}_all`;
+                    const result = await runTransaction(dbRef(db, `orders/${order.key}`), current => {
+                        if (!current || !['paid', 'cancel_requested', 'done', 'archived'].includes(current.status)) return;
+                        if (Math.abs((Number(current.total) || 0) - amount) > 0.001) return;
+                        const existingRecords = getRefundRecords(current).map(record => ({ ...record }));
+                        const alreadyProcessingFullCancellation = existingRecords.some(record => record.fullCancellation === true && record.status !== 'completed');
+                        if (alreadyProcessingFullCancellation && current.cancelAllRequested === true && countRemainingOrderItems(current) === 0) return;
+                        if (stockRestored && current.stockRestored === true) return;
+                        const hasPendingFullCancellation = existingRecords.some(record => record.fullCancellation === true && record.status !== 'completed');
+                        if (amount > 0 && !hasPendingFullCancellation) existingRecords.push({
+                            id: recordId, items: refundItems, amount, status: 'pending', method: '現金',
+                            createdAt, fullCancellation: true, sourcePaymentMethod: current.paymentMethod === 'LINE Pay' ? 'LINE Pay' : '現金'
+                        });
+                        current.refundRecords = existingRecords;
+                        current.refundDue = existingRecords.filter(record => record.status !== 'completed').reduce((sum, record) => sum + (Number(record.amount) || 0), 0);
+                        current.refundStatus = current.refundDue > 0 ? 'pending' : 'none';
+                        current.items = [];
+                        current.checkoutOptions = [];
+                        const payments = { ...(current.addonPayments || {}) };
+                        Object.keys(payments).forEach(key => {
+                            payments[key] = { ...payments[key], items: [], checkoutOptions: [] };
+                        });
+                        current.addonPayments = payments;
+                        current.cancelAllRequested = true;
+                        current.cancelledBy = actor;
+                        current.stockRestored = shouldRestoreStock || !!current.stockRestored;
+                        current.status = current.refundDue > 0 ? 'paid' : 'cancelled';
+                        current.cancelledAt = current.refundDue > 0 ? null : createdAt;
+                        if (current.refundDue <= 0) current.cancellationCompletedAt = createdAt;
+                        current.lastItemRemovedAt = createdAt;
+                        return current;
+                    });
+                    if (!result.committed) {
+                        if (stockRestored) {
+                            const rollbackOk = await adjustOrderStock(fresh, -1);
+                            if (!rollbackOk) console.error('整筆取消交易未提交，庫存反向補償失敗，請人工核對庫存。', order.key);
+                        }
+                        alert('訂單資料已更新，取消未完成；如庫存已回補，系統已嘗試反向補償，請重新確認。');
+                        return;
+                    }
+                    try {
+                        const callingSnap = await get(dbRef(db, 'currentCallingNumber'));
+                        if (String(callingSnap.val()) === String(fresh.number)) await set(dbRef(db, 'currentCallingNumber'), null);
+                    } catch (callingError) {
+                        console.error('整筆取消已處理，但清除對應叫號失敗：', callingError);
+                        alert('取消流程已處理，但叫號清除失敗，請稍後確認目前叫號。');
+                    }
+                } catch (error) {
+                    if (stockRestored) {
+                        try {
+                            const rollbackOk = await adjustOrderStock(order, -1);
+                            if (!rollbackOk) console.error('整筆取消失敗，庫存反向補償未提交，請人工核對庫存。', order.key);
+                        } catch (rollbackError) { console.error('整筆取消庫存反向補償失敗：', rollbackError); }
+                    }
+                    alert('整筆取消失敗：' + (error?.message || error));
+                } finally {
+                    const nextLocks = { ...cancellationLocks.value };
+                    delete nextLocks[order.key];
+                    cancellationLocks.value = nextLocks;
+                }
+            };
+
             const approveCancellation = async (order) => {
                 if (order.status !== 'cancel_requested') return;
-                const shouldRestoreStock = hasStockBeenDeducted(order) && !order.stockRestored;
-                const amount = Math.max(0, Number(order.total) || 0);
-                if (!confirm(`確認整筆取消訂單 #${order.number}？${shouldRestoreStock ? '\n已扣庫存將一併回補。' : ''}\n待退款金額：$${amount.toLocaleString('zh-TW')}`)) return;
-                try {
-                    if (shouldRestoreStock) { const ok = await adjustOrderStock(order, 1); if (!ok) { alert('庫存回補未完成，請稍後重試。'); return; } }
-                    const records = amount > 0 ? [{ id: `rf_${Date.now()}_all`, items: [...(order.items || []).filter(i => !String(i.name||'').includes(' [加點]')), ...Object.values(order.addonPayments || {}).flatMap(p => p.items || [])].map(i => ({ name:i.name, qty:Number(i.qty)||0, unitPrice:Number(i.price)||0 })), amount, status:'pending', method:'現金', createdAt:Date.now(), fullCancellation:true }] : [];
-                    await update(dbRef(db), {
-                        [`orders/${order.key}/status`]: 'paid', [`orders/${order.key}/cancelAllRequested`]: true,
-                        [`orders/${order.key}/cancelledBy`]: 'staff', [`orders/${order.key}/stockRestored`]: shouldRestoreStock,
-                        [`orders/${order.key}/refundRecords`]: records, [`orders/${order.key}/refundStatus`]: amount > 0 ? 'pending' : 'none',
-                        [`orders/${order.key}/refundDue`]: amount
-                    });
-                    if (amount === 0) await update(dbRef(db, `orders/${order.key}`), { status:'cancelled', cancelledAt:Date.now() });
-                    if (String(order.number) === String((await get(dbRef(db, 'currentCallingNumber'))).val())) await set(dbRef(db, 'currentCallingNumber'), null);
-                } catch (error) { alert('取消處理失敗：' + (error?.message || error)); }
+                await processFullCancellation(order, 'staff');
             };
 
             const rejectCancellation = async (order) => {
@@ -3187,23 +3263,7 @@ ${itemSummary || '取消品項'}
             
 const deleteOrder = async (order) => {
     if (order.status === 'paid' || order.status === 'cancel_requested') {
-        const shouldRestoreStock = hasStockBeenDeducted(order) && !order.stockRestored;
-        const amount = Math.max(0, Number(order.total) || 0);
-        if (!confirm(`確認整筆取消訂單 #${order.number}？${shouldRestoreStock ? '\n已扣庫存將回補。' : ''}\n待退款金額：$${amount.toLocaleString('zh-TW')}`)) return;
-        try {
-            if (shouldRestoreStock) { const ok = await adjustOrderStock(order, 1); if (!ok) { alert('庫存回補失敗，訂單尚未取消。'); return; } }
-            const records = amount > 0 ? [{ id:`rf_${Date.now()}_all`, items:[...(order.items||[]).filter(i=>!String(i.name||'').includes(' [加點]')),...Object.values(order.addonPayments||{}).flatMap(p=>p.items||[])].map(i=>({name:i.name,qty:Number(i.qty)||0,unitPrice:Number(i.price)||0})), amount, status:'pending', method:'現金', createdAt:Date.now(), fullCancellation:true }] : [];
-            await update(dbRef(db), {
-                [`orders/${order.key}/status`]: amount > 0 ? 'paid' : 'cancelled',
-                [`orders/${order.key}/cancelAllRequested`]: true,
-                [`orders/${order.key}/cancelledAt`]: amount > 0 ? null : Date.now(),
-                [`orders/${order.key}/cancelledBy`]: 'staff',
-                [`orders/${order.key}/stockRestored`]: shouldRestoreStock,
-                [`orders/${order.key}/refundRecords`]: records,
-                [`orders/${order.key}/refundStatus`]: amount > 0 ? 'pending' : 'none',
-                [`orders/${order.key}/refundDue`]: amount
-            });
-        } catch (error) { alert('取消訂單失敗：' + (error?.message || error)); }
+        await processFullCancellation(order, 'staff');
     } else if (order.status === 'pending') {
         if (confirm(`確定取消尚未付款的訂單 #${order.number}？\n未付款訂單取消後將直接移除，不列入營收。`)) await remove(dbRef(db, `orders/${order.key}`));
     }
