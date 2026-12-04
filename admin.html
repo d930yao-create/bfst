@@ -177,6 +177,21 @@
                                     </div>
                                 </div>
                             </div>
+                            <div v-if="cancelSelection[order.key] && cancelSelection[order.key].source === 'main'" class="mt-2 p-2 rounded-lg bg-orange-50 border border-orange-200" @click.stop>
+                                <p class="text-xs font-bold text-orange-800 mb-2">取消 {{ cancelSelection[order.key].itemName }} 的份數</p>
+                                <div class="flex items-center justify-between gap-2">
+                                    <div class="flex items-center gap-3">
+                                        <button type="button" @click="adjustCancelQty(order,-1)" class="w-8 h-8 rounded-full bg-white border font-bold">−</button>
+                                        <b class="text-lg">{{ cancelSelection[order.key].qty }}</b>
+                                        <button type="button" @click="adjustCancelQty(order,1)" class="w-8 h-8 rounded-full bg-white border font-bold">＋</button>
+                                        <span class="text-xs text-stone-500">／ {{ cancelSelection[order.key].max }} 份</span>
+                                    </div>
+                                    <div class="flex gap-1">
+                                        <button type="button" @click="cancelSelection[order.key]=null" class="px-2 py-1.5 text-xs rounded-md bg-white border">取消</button>
+                                        <button type="button" @click="confirmItemCancellation(order)" class="px-3 py-1.5 text-xs rounded-md bg-red-600 text-white font-bold">確認取消</button>
+                                    </div>
+                                </div>
+                            </div>
                             <div v-if="order.checkoutOptions && order.checkoutOptions.length > 0" class="mt-2 pt-2 border-t border-stone-100 space-y-1">
                                 <div v-for="(opt, oIdx) in order.checkoutOptions" :key="'opt'+oIdx" class="flex justify-between items-start">
                                     <div class="flex flex-col min-w-0 flex-1 pr-2">
@@ -1033,10 +1048,9 @@
                 <button @click="showBranchManager=false" class="text-stone-300 hover:text-white text-xl">✕</button>
             </header>
             <div class="p-4 overflow-y-auto space-y-5">
-                <p v-if="!branchConfigLoaded" class="text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2">正在讀取分店資料，完成前暫停新增，避免分店代碼判斷錯誤。</p>
                 <form @submit.prevent="createBranch" class="flex flex-col sm:flex-row gap-2">
                     <input v-model="newBranchName" maxlength="40" placeholder="輸入新分店名稱，例如 C 店" class="flex-1 border border-stone-200 rounded-lg px-3 py-2.5 text-sm outline-none focus:border-stone-400">
-                    <button type="submit" :disabled="branchManagerBusy || !branchConfigLoaded" class="bg-stone-800 text-white font-bold rounded-lg px-4 py-2.5 text-sm disabled:opacity-50">＋ 新增分店</button>
+                    <button type="submit" :disabled="branchManagerBusy" class="bg-stone-800 text-white font-bold rounded-lg px-4 py-2.5 text-sm disabled:opacity-50">＋ 新增分店</button>
                 </form>
                 <section class="space-y-2">
                     <div class="flex items-center justify-between"><h4 class="font-bold text-sm">營業分店</h4><span class="text-xs text-stone-400">{{ activeBranches.length }} 間</span></div>
@@ -1284,7 +1298,6 @@
 const isConnected = ref(true);
 const branchNames = ref({});
 const branchConfigs = ref({});
-const branchConfigLoaded = ref(false);
 const branchName = computed(() => branchNames.value[branchId] || branchConfigs.value[branchId]?.name || `${branchId}店`);
 const activeBranches = computed(() => Object.entries(branchConfigs.value).filter(([id, cfg]) => cfg && cfg.archived !== true).sort(([a],[b]) => a.localeCompare(b, 'en', { numeric: true })).map(([id, cfg]) => ({ id, name: cfg.name || branchNames.value[id] || `${id}店`, shopStatus: cfg.shopStatus === true })));
 const archivedBranches = computed(() => Object.entries(branchConfigs.value).filter(([id, cfg]) => cfg && cfg.archived === true).sort(([a],[b]) => a.localeCompare(b, 'en', { numeric: true })).map(([id, cfg]) => ({ id, name: cfg.name || branchNames.value[id] || `${id}店`, shopStatus: cfg.shopStatus === true })));
@@ -1315,33 +1328,9 @@ const createBranch = async () => {
     const name = newBranchName.value.trim();
     if (!name) { alert('請先輸入分店名稱'); return; }
     if (branchManagerBusy.value) return;
-    if (!branchConfigLoaded.value) {
-        alert('分店資料仍在載入，請稍候再新增，避免使用到錯誤的分店代碼。');
-        return;
-    }
-    if (!auth.currentUser) {
-        alert('登入狀態已失效，請重新登入後再試。');
-        return;
-    }
     branchManagerBusy.value = true;
-    let id = '';
     try {
-        id = getNextBranchId();
-        // 以 Firebase 即時資料再次確認候選代碼未被使用，避免畫面資料尚未同步時覆蓋既有分店。
-        while (true) {
-            const [configSnap, branchSnap] = await Promise.all([
-                get(rawDbRef(db, `branchConfig/${id}`)),
-                get(rawDbRef(db, `branches/${id}`))
-            ]);
-            if (!configSnap.exists() && !branchSnap.exists()) break;
-            branchConfigs.value = {
-                ...branchConfigs.value,
-                [id]: configSnap.exists() && configSnap.val() && typeof configSnap.val() === 'object'
-                    ? configSnap.val()
-                    : { name: '已存在' }
-            };
-            id = getNextBranchId();
-        }
+        const id = getNextBranchId();
         const now = Date.now();
         const updates = {
             [`branchConfig/${id}/name`]: name,
@@ -1360,19 +1349,7 @@ const createBranch = async () => {
         branchNames.value = { ...branchNames.value, [id]: name };
         newBranchName.value = '';
         alert(`已新增「${name}」（${id}）！`);
-    } catch (error) {
-        console.error('新增分店失敗', {
-            code: error?.code || '',
-            message: error?.message || String(error),
-            branchId: id,
-            authUid: auth.currentUser?.uid || null,
-            projectId: app.options.projectId
-        });
-        const detail = error?.code === 'PERMISSION_DENIED' || error?.code === 'permission_denied'
-            ? `Firebase 拒絕寫入。請確認目前登入 UID 是否為管理員 UID。\n目前 UID：${auth.currentUser?.uid || '未登入'}\nFirebase 專案：${app.options.projectId}\n預計分店代碼：${id || '尚未產生'}`
-            : (error?.message || String(error));
-        alert('新增分店失敗：' + detail);
-    }
+    } catch (error) { alert('新增分店失敗：' + (error?.message || error)); }
     finally { branchManagerBusy.value = false; }
 };
 const archiveBranch = async (id) => {
@@ -1701,7 +1678,6 @@ const moveCategoryDown = (idx) => {
                 
                 authStateUnsubscribe = onAuthStateChanged(auth, async (user) => {
                     clearAuthListeners();
-                    branchConfigLoaded.value = false;
                     if (user) {
                         isLoggedIn.value = true;
                         try {
@@ -1750,7 +1726,6 @@ const moveCategoryDown = (idx) => {
                             });
                             branchConfigs.value = configs;
                             branchNames.value = names;
-                            branchConfigLoaded.value = true;
                         }, true);
                         
                         listenToAuthData('brandInfo', s => {
@@ -1800,9 +1775,6 @@ const moveCategoryDown = (idx) => {
                         });
                     } else {
                         isLoggedIn.value = false;
-                        branchConfigLoaded.value = false;
-                        branchConfigs.value = {};
-                        branchNames.value = {};
                         clearAuthListeners();
                     }
                 });
@@ -3339,7 +3311,7 @@ const toggleItemReady = (order, itemIndex) => {
 
             return { 
                 shopName, isLoggedIn, loginUser, loginPass, loginError, checkLogin, logout,
-                branchId, branchNames, branchName, branchOrderUrl, switchBranch, activeBranches, archivedBranches, showBranchManager, newBranchName, branchManagerBusy, branchConfigLoaded, createBranch, archiveBranch, restoreBranch, deleteBranch, editBranchName, exportBranchExcel,
+                branchId, branchNames, branchName, branchOrderUrl, switchBranch, activeBranches, archivedBranches, showBranchManager, newBranchName, branchManagerBusy, createBranch, archiveBranch, restoreBranch, deleteBranch, editBranchName, exportBranchExcel,
                 selectedDate, isToday, formattedDateString, pendingOrders, processingOrders, historyOrders, cancelledOrders, refundOrders, markRefundGroupCompleted, getRefundRecords, getPendingRefundAmount, getPendingRefundGroups, getRefundSourceMethod, refundMethodSelections, amountModalOrder, toggleOrderAmountDetails, closeOrderAmountDetails, getAddonPaymentOriginalAmount, getCompletedRefundAmount, getTotalRefundAmount, getOrderNetAmount, hasOrderAmountAnomaly, formatRecordTime, canCompleteOrder, isCancellationReady, areAllItemsReady, cancelSelection, openCancelSelector, adjustCancelQty, confirmItemCancellation, cancelCheckoutOption, getAddonPayments, getItemOptionsText, getBaseOrderAmount, getAddonOrderAmount, getMainOrderItems, toggleAddonItemReady, deleteAddonPaymentItem,
                 dailyRevenue, cashRevenue, linePayRevenue, completedOrdersCount, reportRefundRecords, salesReport, showReport, updateStatus, exportCombinedReport, cancelRequestedOrders, approveCancellation, rejectCancellation, archiveOrder,
                 shopIsOpen, toggleShopStatus, deleteOrder, deleteHistoryOrder, deleteOrderItem, toggleItemReady,
