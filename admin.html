@@ -326,7 +326,7 @@
                             <div v-if="getPendingRefundGroups(order).length" class="mt-2 p-2 rounded-lg border border-orange-200 bg-orange-50/80" @click.stop>
                                 <p class="text-[10px] font-bold text-orange-800 mb-1">待退款項目</p>
                                 <div v-for="group in getPendingRefundGroups(order)" :key="'pending-processing-'+group.source" class="py-2 border-t border-orange-200 first:border-0">
-                                    <div class="flex justify-between gap-2 text-xs"><b>{{ group.items.map(i => i.name + ' ×' + i.qty).join('、') || '取消品項' }}</b><b>${{ group.amount.toLocaleString('zh-TW') }}</b></div>
+                                    <div class="flex justify-between gap-2 text-xs"><b>{{ group.items.map(i => i.name + ' ×' + i.qty).join('、') || '取消品項' }}</b><b>${{ group.amount.toLocaleString('zh-TW') }}</b></div><p class="text-[10px] text-stone-500 mt-1">原付款來源：{{ group.source }}・原付款金額 ${{ getRefundSourceOriginalAmount(order, group.source).toLocaleString('zh-TW') }}・本次應退 ${{ group.amount.toLocaleString('zh-TW') }}</p>
                                     <div class="flex items-center gap-2 mt-2">
                                         <span v-if="group.source === '現金'" class="flex-1 text-xs font-bold text-stone-600">退款方式：現金</span>
                                         <select v-else :value="refundMethodSelections[order.key + ':' + group.source] || ''" @change="refundMethodSelections[order.key + ':' + group.source] = $event.target.value" class="flex-1 text-xs bg-white border rounded-md px-2 py-2">
@@ -415,7 +415,7 @@
                         <div v-if="getPendingRefundGroups(order).length" class="mt-2 p-2 rounded-lg border border-orange-200 bg-orange-50/80" @click.stop>
                             <p class="text-[10px] font-bold text-orange-800 mb-1">待退款項目</p>
                             <div v-for="group in getPendingRefundGroups(order)" :key="'pending-history-'+group.source" class="py-2 border-t border-orange-200 first:border-0">
-                                <div class="flex justify-between gap-2 text-xs"><b>{{ group.items.map(i => i.name + ' ×' + i.qty).join('、') || '取消品項' }}</b><b>${{ group.amount.toLocaleString('zh-TW') }}</b></div>
+                                <div class="flex justify-between gap-2 text-xs"><b>{{ group.items.map(i => i.name + ' ×' + i.qty).join('、') || '取消品項' }}</b><b>${{ group.amount.toLocaleString('zh-TW') }}</b></div><p class="text-[10px] text-stone-500 mt-1">原付款來源：{{ group.source }}・原付款金額 ${{ getRefundSourceOriginalAmount(order, group.source).toLocaleString('zh-TW') }}・本次應退 ${{ group.amount.toLocaleString('zh-TW') }}</p>
                                 <div class="flex items-center gap-2 mt-2">
                                     <span v-if="group.source === '現金'" class="flex-1 text-xs font-bold text-stone-600">退款方式：現金</span>
                                     <select v-else :value="refundMethodSelections[order.key + ':' + group.source] || ''" @change="refundMethodSelections[order.key + ':' + group.source] = $event.target.value" class="flex-1 text-xs bg-white border rounded-md px-2 py-2">
@@ -454,8 +454,11 @@
                 <h4 class="text-xs font-bold text-stone-700">已完成退款紀錄</h4>
                 <article v-for="record in getRefundRecords(amountModalOrder).filter(record => record.status === 'completed')" :key="'completed-refund-'+record.id" class="rounded-lg border border-stone-200 bg-stone-50 p-3">
                     <div class="flex justify-between gap-2 text-xs"><b>{{ (record.items || []).map(i => i.name + ' ×' + i.qty).join('、') || record.label || '取消品項' }}</b><b class="whitespace-nowrap">-${{ Number(record.amount || 0).toLocaleString('zh-TW') }}</b></div>
-                    <p class="text-[10px] text-stone-500 mt-1">退款方式：{{ record.method || '未記錄' }}・退款時間：{{ formatRecordTime(record.completedAt) }}</p>
+                    <p class="text-[10px] text-stone-500 mt-1">原付款來源：{{ record.sourcePaymentMethod || '舊版未記錄' }}・實際退款方式：{{ record.method || '未記錄' }}・退款時間：{{ formatRecordTime(record.completedAt) }}</p>
                     <p v-if="record.reason" class="text-[10px] text-stone-500 mt-1">退款原因：{{ record.reason }}</p>
+                    <p v-if="record.stockRestored === false" class="text-[10px] text-orange-700 mt-1">庫存待回補／待核對</p>
+                    <p v-else-if="record.stockRestored === 'processing'" class="text-[10px] text-orange-700 mt-1">庫存回補結果待確認，請勿重複操作</p>
+                    <button v-if="record.stockRestored === false" @click="retryRefundStockRestore(amountModalOrder, record)" class="mt-2 px-2 py-1 rounded border border-orange-300 bg-white text-[10px] font-bold text-orange-800">重新嘗試庫存回補</button>
                 </article>
             </div>
         </div>
@@ -1130,7 +1133,7 @@
                     <div v-if="reportRefundRecords.length" class="space-y-2">
                         <article v-for="entry in reportRefundRecords" :key="entry.order.key + '-' + entry.record.id" class="rounded-lg border border-stone-100 bg-stone-50 p-2.5">
                             <div class="flex justify-between items-start gap-2">
-                                <div class="min-w-0"><p class="text-xs font-bold text-stone-700">#{{ entry.order.number }}・{{ (entry.record.items || []).map(i => i.name + ' ×' + i.qty).join('、') || entry.record.label || '取消品項' }}</p><p class="text-[10px] text-stone-400 mt-1">{{ entry.record.status === 'completed' ? '已退款' : '待退款' }}・{{ entry.record.method || '尚未確認方式' }}</p></div>
+                                <div class="min-w-0"><p class="text-xs font-bold text-stone-700">#{{ entry.order.number }}・{{ (entry.record.items || []).map(i => i.name + ' ×' + i.qty).join('、') || entry.record.label || '取消品項' }}</p><p class="text-[10px] text-stone-400 mt-1">{{ entry.record.status === 'completed' ? '已退款' : '待退款' }}・原付款：{{ entry.record.sourcePaymentMethod || '舊版未記錄' }}・實際退款：{{ entry.record.method || '尚未確認方式' }}</p></div>
                                 <b class="text-sm whitespace-nowrap" :class="entry.record.status === 'completed' ? 'text-stone-600' : 'text-orange-700'">${{ Number(entry.record.amount || 0).toLocaleString('zh-TW') }}</b>
                             </div>
                             <p class="text-[10px] text-stone-400 mt-1">{{ formatRecordTime(entry.record.completedAt || entry.record.createdAt) }}</p>
@@ -2043,12 +2046,12 @@ const salesReport = computed(() => {
 
             const preparationStats = computed(() => {
                 const stats = {};
-                processingOrders.value.forEach(order => {
-                    order.items.forEach(item => {
-                        if (!item.ready) {
-                            const remainingQty = item.qty - (item.readyQty || 0);
+                (Array.isArray(processingOrders.value) ? processingOrders.value : []).forEach(order => {
+                    (Array.isArray(order?.items) ? order.items : []).forEach(item => {
+                        if (item && !item.ready) {
+                            const remainingQty = (Number(item.qty) || 0) - (Number(item.readyQty) || 0);
                             if (remainingQty > 0) {
-                                const baseName = item.name.replace(' [加點]', '').trim();
+                                const baseName = String(item.name || '未命名品項').replace(' [加點]', '').trim();
 
                                 if (!stats[baseName]) {
                                     const menuItem = menuSettings.value.find(m => m.name === baseName);
@@ -2335,8 +2338,7 @@ let finalNumber = suffixStr;
     }
 
     const newCartItems = [];
-    let requiresStockCheck = false; 
- 
+
     for (const cartKey in posCart.value) {
         const cItem = posCart.value[cartKey];
         newCartItems.push({
@@ -2345,51 +2347,54 @@ let finalNumber = suffixStr;
             price: cItem.item.price + cItem.optionsPrice,
             qty: cItem.qty, options: cItem.options
         });
-        const menuItem = menuSettings.value.find(m => m.id === cItem.item.id);
-        if (menuItem && menuItem.stock !== null && menuItem.stock !== '' && menuItem.stock !== undefined) {
-            requiresStockCheck = true;
-        }
     }
     
-    if (requiresStockCheck) {
-        try {
-            const result = await runTransaction(dbRef(db, 'menu'), (currentMenu) => {
-                if (currentMenu === null) return currentMenu;
-                let canFulfill = true;
-                for (const cartItem of newCartItems) {
-                    const menuItem = currentMenu.find(m => m.id === cartItem.id);
-if (menuItem && menuItem.stock !== null && menuItem.stock !== '' && menuItem.stock !== undefined) {
-                        let currentStock = parseInt(menuItem.stock);
-                        if (!isNaN(currentStock) && currentStock < cartItem.qty) { canFulfill = false; break; }
-                        if (!isNaN(currentStock)) {
-                            currentStock -= cartItem.qty;
-                            if (currentStock <= 0) { currentStock = 0; } 
-                            menuItem.stock = currentStock;
-                        }
-                    }
-                }
-                if (!canFulfill) return; 
-                return currentMenu;
-            });
-            if (!result.committed) { alert('品項庫存不足，請重新確認。'); return; }
+    try {
+            const stockOk = await adjustOrderStock({ items: newCartItems }, -1);
+            if (!stockOk) {
+                let shortageText = '';
+                try {
+                    const shortages = await getOrderStockShortages({ items: newCartItems });
+                    if (shortages.length) shortageText = '\n' + shortages.map(item => `・${item.name}：需要 ${item.qty} 份，目前庫存 ${item.stock} 份`).join('\n');
+                } catch (stockReadError) { console.warn('讀取現場 POS 庫存不足明細失敗：', stockReadError); }
+                alert('庫存不足，無法建立現場訂單。請先確認商品數量。' + shortageText);
+                return;
+            }
         } catch (error) {
-            alert('網路連線不穩，請再試一次。'); return;
+            alert('庫存更新失敗，現場訂單尚未建立：' + (error?.message || error));
+            return;
         }
-    }
 
     const chosenCheckoutOptions = posSelectedCheckoutOptions.value.map(id => {
         return activeCheckoutOptions.value.find(o => o.id === id);
     }).filter(o => o);
  
     const now = new Date();
-    push(dbRef(db, 'orders'), {
-        branchId, branchName: branchName.value,
-        number: finalNumber, items: newCartItems, checkoutOptions: chosenCheckoutOptions, 
-        total: Number(posFinalTotal.value) || 0, status: 'paid', stockDeducted: true, paidAt: serverTimestamp(), paymentMethod: posPaymentMethod.value, 
-        createdAt: serverTimestamp(),
-        timeString: `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`, 
-        dateString: todayStr
-    });
+    const posOrderRef = push(dbRef(db, 'orders'));
+    try {
+        await set(posOrderRef, {
+            branchId, branchName: branchName.value,
+            number: finalNumber, items: newCartItems, checkoutOptions: chosenCheckoutOptions,
+            total: Number(posFinalTotal.value) || 0, status: 'paid', stockDeducted: true, paidAt: serverTimestamp(), paymentMethod: posPaymentMethod.value,
+            createdAt: serverTimestamp(),
+            timeString: `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`,
+            dateString: todayStr
+        });
+    } catch (error) {
+        try {
+            const verifySnap = await get(posOrderRef);
+            if (!verifySnap.exists()) {
+                const rollbackOk = await adjustOrderStock({ items: newCartItems }, 1);
+                alert(`現場訂單寫入失敗：${error?.message || error}${rollbackOk ? '\n庫存已反向回補。' : '\n庫存反向回補失敗，請立即人工核對。'}`);
+                return;
+            }
+            console.warn('現場訂單寫入回應失敗，但 Firebase 已存在訂單，將以已建立處理。', posOrderRef.key, error);
+        } catch (verifyError) {
+            console.error('現場訂單寫入結果無法確認，為避免超賣未自動回補庫存。', posOrderRef.key, error, verifyError);
+            alert('現場訂單寫入結果不明，系統未自動回補庫存以避免重複庫存。請先到後台確認單號是否已建立，確認前不要重複送出。');
+            return;
+        }
+    }
 
     posCart.value = {}; posPhoneSuffix.value = ''; posSelectedCheckoutOptions.value = [];
     isPosModalOpen.value = false; isPosCheckoutView.value = false; 
@@ -2518,6 +2523,83 @@ const removeMenuItem = (item) => {
                 return result.committed;
             };
 
+            const getOrderStockShortages = async (order) => {
+                const quantities = {};
+                (Array.isArray(order?.items) ? order.items : []).forEach(item => {
+                    if (item?.id === undefined || item?.id === null) return;
+                    const id = String(item.id);
+                    quantities[id] = (quantities[id] || 0) + (Number(item.qty) || 0);
+                });
+                const snapshot = await get(dbRef(db, 'menu'));
+                const rawMenu = snapshot.val();
+                const menuItems = Array.isArray(rawMenu) ? rawMenu : Object.values(rawMenu || {});
+                return Object.entries(quantities).flatMap(([id, qty]) => {
+                    const item = menuItems.find(entry => entry && String(entry.id) === id);
+                    if (!item || item.stock === null || item.stock === undefined || item.stock === '') return [];
+                    const stock = Number(item.stock);
+                    return Number.isFinite(stock) && stock < qty ? [{ name: item.name || id, qty, stock }] : [];
+                });
+            };
+
+            // 退款完成後才回補對應商品庫存。以退款紀錄本身作為跨裝置 claim，避免同一筆退款重複回補。
+            const restoreCompletedRefundStock = async (orderKey, recordId) => {
+                const orderRef = dbRef(db, `orders/${orderKey}`);
+                const claim = await runTransaction(orderRef, current => {
+                    if (!current || !Array.isArray(current.refundRecords)) return;
+                    const records = current.refundRecords.map(record => {
+                        if (record.id !== recordId || record.status !== 'completed' || record.stockRestored === true || record.stockRestored === 'processing') return record;
+                        // 舊版整筆取消已用訂單層級 stockRestored 標記完成，避免升級後重複回補。
+                        if (record.stockRestored !== false) return record;
+                        return { ...record, stockRestored: 'processing' };
+                    });
+                    if (!records.some((record, index) => record !== current.refundRecords[index])) return;
+                    return { ...current, refundRecords: records };
+                });
+                if (!claim.committed) return false;
+                const claimedOrder = claim.snapshot?.val();
+                const claimedRecord = (claimedOrder?.refundRecords || []).find(record => record.id === recordId);
+                if (!claimedRecord || claimedRecord.stockRestored !== 'processing') return claimedRecord?.stockRestored === true;
+                const stockCandidates = (claimedRecord.items || []).filter(item => item && !String(item.name || '').startsWith('附加服務：') && Number(item.qty) > 0);
+                const hasUnidentifiedStockItem = stockCandidates.some(item => item.id === undefined || item.id === null);
+                const stockItems = stockCandidates.map(item => ({ id: item.id, name: item.name || '餐點', qty: Number(item.qty) }));
+                try {
+                    if (hasUnidentifiedStockItem) {
+                        await runTransaction(orderRef, current => {
+                            if (!current || !Array.isArray(current.refundRecords)) return;
+                            const records = current.refundRecords.map(record => record.id === recordId && record.stockRestored === 'processing' ? { ...record, stockRestored: false } : record);
+                            return { ...current, refundRecords: records };
+                        });
+                        return false;
+                    }
+                    const stockOk = stockItems.length === 0 ? true : await adjustOrderStock({ items: stockItems }, 1);
+                    if (!stockOk) {
+                        await runTransaction(orderRef, current => {
+                            if (!current || !Array.isArray(current.refundRecords)) return;
+                            const records = current.refundRecords.map(record => record.id === recordId && record.stockRestored === 'processing' ? { ...record, stockRestored: false } : record);
+                            return { ...current, refundRecords: records };
+                        });
+                        return false;
+                    }
+                    const finalized = await runTransaction(orderRef, current => {
+                        if (!current || !Array.isArray(current.refundRecords)) return;
+                        const records = current.refundRecords.map(record => record.id === recordId && record.stockRestored === 'processing' ? { ...record, stockRestored: true } : record);
+                        return { ...current, refundRecords: records };
+                    });
+                    const finalizedRecord = (finalized.snapshot?.val()?.refundRecords || []).find(record => record.id === recordId);
+                    return finalized.committed && finalizedRecord?.stockRestored === true;
+                } catch (error) {
+                    console.error('退款完成後庫存回補失敗：', orderKey, recordId, error);
+                    // 保留 processing 狀態，避免不確定庫存交易是否已提交時重複回補。
+                    return false;
+                }
+            };
+
+            const retryRefundStockRestore = async (order, record) => {
+                if (!order?.key || !record?.id || record.status !== 'completed' || record.stockRestored !== false) return;
+                const restored = await restoreCompletedRefundStock(order.key, record.id);
+                if (!restored) alert('庫存回補仍未完成，系統已保留防重複標記。請核對商品庫存及退款紀錄，不要手動重複按退款完成。');
+            };
+
             const getRefundRecords = (order) => {
                 if (Array.isArray(order?.refundRecords) && order.refundRecords.length) return order.refundRecords;
                 // 舊版資料相容：將舊 refundDue 視為一筆待退款紀錄，不與新紀錄重複累加。
@@ -2551,6 +2633,15 @@ const removeMenuItem = (item) => {
                 if (addon?.originalAmount !== undefined && addon?.originalAmount !== null) return Math.max(0, Number(addon.originalAmount) || 0);
                 const refunded = getRefundRecords(order).filter(record => record.addonPaymentKey === addon?.key).reduce((sum, record) => sum + (Number(record.amount) || 0), 0);
                 return Math.max(0, (Number(addon?.amount) || 0) + refunded);
+            };
+            const getRefundSourceOriginalAmount = (order, sourceMethod) => {
+                let amount = 0;
+                if ((order?.paymentMethod === 'LINE Pay' ? 'LINE Pay' : '現金') === sourceMethod) amount += getBaseOrderAmount(order);
+                Object.entries(order?.addonPayments || {}).forEach(([key, payment]) => {
+                    if ((payment?.paymentMethod === 'LINE Pay' ? 'LINE Pay' : '現金') !== sourceMethod) return;
+                    amount += getAddonPaymentOriginalAmount(order, { ...payment, key });
+                });
+                return amount;
             };
             const getCompletedRefundAmount = (order) => getRefundRecords(order).filter(r => r.status === 'completed').reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
             const getTotalRefundAmount = (order) => getRefundRecords(order).reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
@@ -2622,8 +2713,6 @@ const removeMenuItem = (item) => {
                 const selection = cancelSelection.value[order.key];
                 if (!selection || cancellationLocks.value[order.key]) return;
                 cancellationLocks.value = { ...cancellationLocks.value, [order.key]: true };
-                let stockRestored = false;
-                let stockItem = null;
                 try {
                     const freshSnap = await get(dbRef(db, `orders/${order.key}`));
                     const freshOrder = freshSnap.val();
@@ -2661,7 +2750,7 @@ const removeMenuItem = (item) => {
                         if (!confirm(`確認從待結帳訂單移除「${pendingItem.name || '餐點'} ×${pendingQty}」？\n本次不涉及退款，訂單金額將同步調整 $${pendingAmount.toLocaleString('zh-TW')}。`)) return;
 
                         const pendingResult = await runTransaction(dbRef(db, `orders/${order.key}`), current => {
-                            if (!current || current.status !== 'pending') return;
+                            if (!current || current.status !== 'pending' || current.paymentProcessing === true) return;
                             const items = Array.isArray(current.items) ? current.items.map(i => ({ ...i })) : [];
                             const idx = selection.itemUid
                                 ? items.findIndex(i => i.uid === selection.itemUid)
@@ -2735,13 +2824,7 @@ const removeMenuItem = (item) => {
                     if (!confirm(`確認取消「${previewItem.name || '餐點'} ×${qty}」？
 本次待退款 $${amount.toLocaleString('zh-TW')}。${selection.reason ? `\n退款原因：${selection.reason}` : ''}`)) return;
 
-                    // 庫存交易獨立於訂單交易；若訂單交易未提交，會反向補償。
-                    if (['paid', 'cancel_requested'].includes(freshOrder.status) && hasStockBeenDeducted(freshOrder) && !freshOrder.stockRestored) {
-                        stockItem = { ...previewItem, qty };
-                        const stockOk = await adjustOrderStock({ items: [stockItem] }, 1);
-                        if (!stockOk) { alert('庫存回補失敗，餐點尚未取消。'); return; }
-                        stockRestored = true;
-                    }
+                    // 已付款品項先建立退款紀錄；庫存等該筆退款確認完成後才回補。
 
                     const recordId = `rf_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
                     const createdAt = Date.now();
@@ -2774,10 +2857,11 @@ const removeMenuItem = (item) => {
                         const currentIsLastAddon = isAddon && currentSource.length === 1 && qty >= Number(currentItem.qty || 0);
                         const calculatedAmount = Math.max(0, (Number(currentItem.price) || 0) * qty);
                         const currentAddonTotal = Object.values(current.addonPayments || {}).reduce((sum, payment) => sum + (Number(payment?.amount) || 0), 0);
+                        const mainAvailableByOrderTotal = Math.max(0, (Number(current.total) || 0) - currentAddonTotal);
                         const sourceAvailableAmount = isAddon
-                            ? (Number(currentPayment?.amount) || 0)
-                            : Math.max(0, current.baseTotal !== undefined ? (Number(current.baseTotal) || 0) : (Number(current.total) || 0) - currentAddonTotal);
-                        if (Math.abs(calculatedAmount - amount) > 0.001 || calculatedAmount > sourceAvailableAmount + 0.001) {
+                            ? Math.max(0, Number(currentPayment?.amount) || 0)
+                            : Math.min(mainAvailableByOrderTotal, Math.max(0, current.baseTotal !== undefined ? (Number(current.baseTotal) || 0) : mainAvailableByOrderTotal));
+                        if (Math.abs(calculatedAmount - amount) > 0.001 || calculatedAmount > (Number(current.total) || 0) + 0.001 || calculatedAmount > sourceAvailableAmount + 0.001) {
                             abortReason = '該筆交易可退款金額不足或資料已變動，取消操作已停止，請重新確認金額。';
                             return;
                         }
@@ -2814,11 +2898,11 @@ const removeMenuItem = (item) => {
                         current.total = Math.max(0, (Number(current.total) || 0) - amount);
                         current.cancelAllRequested = countRemainingOrderItems(current) === 0;
 
-                        const recordItems = [{ name: currentItem.name || '', qty, unitPrice: Number(currentItem.price) || 0 }];
+                        const recordItems = [{ id: currentItem.id ?? null, name: currentItem.name || '', qty, unitPrice: Number(currentItem.price) || 0 }];
                         const records = getRefundRecords(current).map(r => ({ ...r }));
                         records.push({
                             id: recordId, items: recordItems, amount, status: 'pending', method: '現金',
-                            sourcePaymentMethod, createdAt, addonPaymentKey: addonKey, stockRestored,
+                            sourcePaymentMethod, createdAt, addonPaymentKey: addonKey, stockRestored: hasStockBeenDeducted(current) ? false : true,
                             reason: (current.status === 'done' || current.status === 'archived') ? (selection.reason || '') : ''
                         });
                         current.refundRecords = records;
@@ -2829,21 +2913,11 @@ const removeMenuItem = (item) => {
                     });
 
                     if (!result.committed) {
-                        if (stockRestored && stockItem) {
-                            const rollbackOk = await adjustOrderStock({ items: [stockItem] }, -1);
-                            if (!rollbackOk) console.error('取消交易未提交，庫存反向補償失敗，請人工核對庫存。', order.key, recordId);
-                        }
                         alert(abortReason);
                         return;
                     }
                     cancelSelection.value = { ...cancelSelection.value, [order.key]: null };
                 } catch (error) {
-                    if (stockRestored && stockItem) {
-                        try {
-                            const rollbackOk = await adjustOrderStock({ items: [stockItem] }, -1);
-                            if (!rollbackOk) console.error('取消失敗，庫存反向補償未提交，請人工核對庫存。', order.key);
-                        } catch (rollbackError) { console.error('庫存回復失敗', rollbackError); }
-                    }
                     alert('取消餐點失敗：' + (error?.message || error));
                 } finally {
                     const nextLocks = { ...cancellationLocks.value };
@@ -2887,10 +2961,11 @@ const removeMenuItem = (item) => {
                         if (target < 0) return;
                         const selected = currentOptions[target];
                         if (Math.max(0, Number(selected.price) || 0) !== amount) return;
+                        const mainAvailableByOrderTotal = Math.max(0, (Number(current.total) || 0) - Object.values(current.addonPayments || {}).reduce((sum, p) => sum + (Number(p?.amount) || 0), 0));
                         const sourceAvailable = source === 'addon'
-                            ? (Number(current.addonPayments?.[addonKey]?.amount) || 0)
-                            : Math.max(0, (Number(current.total) || 0) - Object.values(current.addonPayments || {}).reduce((sum, p) => sum + (Number(p?.amount) || 0), 0));
-                        if (amount > sourceAvailable + 0.001) return;
+                            ? Math.max(0, Number(current.addonPayments?.[addonKey]?.amount) || 0)
+                            : Math.min(mainAvailableByOrderTotal, Math.max(0, current.baseTotal !== undefined ? (Number(current.baseTotal) || 0) : mainAvailableByOrderTotal));
+                        if (amount > (Number(current.total) || 0) + 0.001 || amount > sourceAvailable + 0.001) return;
                         const nextOptions = currentOptions.filter((_, i) => i !== target);
                         const paymentMethod = source === 'addon'
                             ? (current.addonPayments?.[addonKey]?.paymentMethod === 'LINE Pay' ? 'LINE Pay' : '現金')
@@ -2963,6 +3038,16 @@ const removeMenuItem = (item) => {
                     const pendingGroup = initialRecords.filter(r => targetIds.includes(r.id));
                     const method = sourceMethod === '現金' ? '現金' : (selectedMethod === 'LINE Pay' ? 'LINE Pay' : '現金');
                     const amount = pendingGroup.reduce((sum, record) => sum + (Number(record.amount) || 0), 0);
+                    if (sourceMethod === 'LINE Pay' && method === 'LINE Pay') {
+                        const originalLinePayAmount = getRefundSourceOriginalAmount(fresh, 'LINE Pay');
+                        const alreadyRefundedToLinePay = initialRecords
+                            .filter(record => record.status === 'completed' && getRefundSourceMethod(fresh, record) === 'LINE Pay' && record.method === 'LINE Pay')
+                            .reduce((sum, record) => sum + (Number(record.amount) || 0), 0);
+                        if (alreadyRefundedToLinePay + amount > originalLinePayAmount + 0.001) {
+                            alert(`LINE Pay 退款金額超過原始實際付款上限，已停止確認。\n原 LINE Pay 付款：$${originalLinePayAmount.toLocaleString('zh-TW')}\n已退 LINE Pay：$${alreadyRefundedToLinePay.toLocaleString('zh-TW')}\n本次預計退 LINE Pay：$${amount.toLocaleString('zh-TW')}`);
+                            return;
+                        }
+                    }
                     const itemSummary = pendingGroup.flatMap(record => (record.items || []).map(item => `${item.name} ×${item.qty}`)).join('、');
                     if (!confirm(`請確認已透過${method}實際退還以下退款：
 ${itemSummary || '取消品項'}
@@ -2988,8 +3073,8 @@ ${itemSummary || '取消品項'}
                             current.cancelAllRequested = false;
                         }
                         const stillPending = records.some(record => record.status !== 'completed');
-                        const completedNet = Math.max(0, getBaseOrderAmount(current) + getAddonOrderAmount(current) - records.filter(record => record.status === 'completed').reduce((sum, record) => sum + (Number(record.amount) || 0), 0));
-                        if (remainingCount === 0 && !stillPending && completedNet <= 0.001) {
+                        // 整筆取消已清空品項；退款紀錄全部完成即結案，不再用舊版金額欄位反推，避免加點金額被重複計入。
+                        if (remainingCount === 0 && current.cancelAllRequested === true && !stillPending) {
                             if (current.status === 'done' || current.status === 'archived') {
                                 current.servedStatusBeforeCancellation = current.status;
                                 current.wasServedBeforeCancellation = true;
@@ -3005,6 +3090,16 @@ ${itemSummary || '取消品項'}
                         return;
                     }
                     const completedOrder = result.snapshot?.val();
+                    const completedRefundRecords = completedOrder?.refundRecords || [];
+                    const allRefundsCompleted = completedRefundRecords.every(record => record.status === 'completed');
+                    const completedRecordIds = completedRefundRecords
+                        .filter(record => record.status === 'completed' && record.stockRestored === false &&
+                            (record.fullCancellation === true ? allRefundsCompleted : targetIds.includes(record.id)))
+                        .map(record => record.id);
+                    for (const recordId of completedRecordIds) {
+                        const restored = await restoreCompletedRefundStock(order.key, recordId);
+                        if (!restored) alert('退款已標記完成，但對應庫存尚未確認回補。系統已避免重複回補，請核對庫存與退款紀錄後再處理。');
+                    }
                     if (completedOrder?.status === 'cancelled' && completedOrder.fullyRefundedAt) {
                         try {
                             const callingSnap = await get(dbRef(db, 'currentCallingNumber'));
@@ -3030,6 +3125,7 @@ ${itemSummary || '取消品項'}
                 const selectedMethod = paymentMethod || order.paymentMethod || '現金';
                 let paymentLockAcquired = false;
                 let stockWasDeducted = false;
+                let paymentOrder = order;
                 try {
 
                 if (newStatus === 'cancelled') {
@@ -3072,16 +3168,22 @@ ${itemSummary || '取消品項'}
 
                 if (newStatus === 'paid' && order.stockDeducted === false) {
                     const lock = await runTransaction(dbRef(db, `orders/${order.key}`), current => {
-                        if (!current || current.status !== 'pending' || current.paymentProcessing) return;
+                        if (!current || current.status !== 'pending' || current.paymentProcessing || current.stockDeducted !== false) return;
                         return { ...current, paymentProcessing: true };
                     });
                     if (!lock.committed) { alert('這筆訂單正在處理付款，或狀態已更新，請重新整理確認。'); return; }
                     paymentLockAcquired = true;
+                    paymentOrder = lock.snapshot?.val() || order;
                     try {
-                        const stockOk = await adjustOrderStock(order, -1);
+                        const stockOk = await adjustOrderStock(paymentOrder, -1);
                         if (!stockOk) {
                             await update(dbRef(db, `orders/${order.key}`), { paymentProcessing: false });
-                            alert('庫存不足，無法開始製作。請先確認商品庫存。'); return;
+                            let shortageText = '';
+                            try {
+                                const shortages = await getOrderStockShortages(paymentOrder);
+                                if (shortages.length) shortageText = '\n' + shortages.map(item => `・${item.name}：訂購 ${item.qty} 份，目前庫存 ${item.stock} 份`).join('\n');
+                            } catch (stockReadError) { console.warn('讀取庫存不足明細失敗：', stockReadError); }
+                            alert('庫存不足，無法完成結帳。請先告知顧客並使用原本的單項取消功能調整份數。' + shortageText); return;
                         }
                         stockWasDeducted = true;
                     } catch (error) {
@@ -3090,28 +3192,28 @@ ${itemSummary || '取消品項'}
                     }
                 }
 
-                if (order.isAddon && newStatus === 'paid') {
-                    const parent = filteredOrders.value.find(o => o.key === order.parentKey);
+                if (paymentOrder.isAddon && newStatus === 'paid') {
+                    const parent = filteredOrders.value.find(o => o.key === paymentOrder.parentKey);
                     if (parent) {
                         const mergedItems = [...(parent.items || [])];
-                        order.items.forEach((item, addonItemIndex) => { mergedItems.push({ ...item, name: item.name + ' [加點]', ready: false, readyQty: 0, addonPaymentKey: order.key, addonItemIndex }); });
+                        (paymentOrder.items || []).forEach((item, addonItemIndex) => { mergedItems.push({ ...item, name: item.name + ' [加點]', ready: false, readyQty: 0, addonPaymentKey: paymentOrder.key, addonItemIndex }); });
                         const updates = {};
                         updates[`orders/${parent.key}/items`] = mergedItems;
                         updates[`orders/${parent.key}/baseTotal`] = parent.baseTotal !== undefined ? Number(parent.baseTotal) : (Number(parent.total) || 0);
-                        updates[`orders/${parent.key}/total`] = (Number(parent.total) || 0) + (Number(order.total) || 0);
-                        updates[`orders/${parent.key}/addonPayments/${order.key}`] = { paymentMethod: selectedMethod, amount: Number(order.total) || 0, items: order.items || [], checkoutOptions: order.checkoutOptions || [], timeString: order.timeString || '', paidAt: Date.now() };
+                        updates[`orders/${parent.key}/total`] = (Number(parent.total) || 0) + (Number(paymentOrder.total) || 0);
+                        updates[`orders/${parent.key}/addonPayments/${paymentOrder.key}`] = { paymentMethod: selectedMethod, amount: Number(paymentOrder.total) || 0, items: paymentOrder.items || [], checkoutOptions: paymentOrder.checkoutOptions || [], timeString: paymentOrder.timeString || '', paidAt: Date.now() };
                         updates[`orders/${parent.key}/stockDeducted`] = true;
                         if (parent.status === 'done') updates[`orders/${parent.key}/status`] = 'paid';
-                        updates[`orders/${order.key}`] = null;
+                        updates[`orders/${paymentOrder.key}`] = null;
                         await update(dbRef(db), updates);
                     } else {
                         await update(dbRef(db), {
-                            [`orders/${order.key}/isAddon`]: null,
-                            [`orders/${order.key}/status`]: 'paid',
-                            [`orders/${order.key}/stockDeducted`]: true,
-                            [`orders/${order.key}/paidAt`]: serverTimestamp(),
-                            [`orders/${order.key}/paymentProcessing`]: false,
-                            [`orders/${order.key}/paymentMethod`]: selectedMethod
+                            [`orders/${paymentOrder.key}/isAddon`]: null,
+                            [`orders/${paymentOrder.key}/status`]: 'paid',
+                            [`orders/${paymentOrder.key}/stockDeducted`]: true,
+                            [`orders/${paymentOrder.key}/paidAt`]: serverTimestamp(),
+                            [`orders/${paymentOrder.key}/paymentProcessing`]: false,
+                            [`orders/${paymentOrder.key}/paymentMethod`]: selectedMethod
                         });
                     }
                     return;
@@ -3140,12 +3242,11 @@ ${itemSummary || '取消品項'}
                 }
             };
 
-            const hasStockBeenDeducted = (order) => order.stockDeducted === true || (order.stockDeducted === undefined && ['paid', 'cancel_requested', 'done'].includes(order.status));
+            const hasStockBeenDeducted = (order) => order.stockDeducted === true || (order.stockDeducted === undefined && ['paid', 'cancel_requested', 'done', 'archived'].includes(order.status));
 
             const processFullCancellation = async (order, actor = 'staff') => {
                 if (!order?.key || cancellationLocks.value[order.key]) return;
                 cancellationLocks.value = { ...cancellationLocks.value, [order.key]: true };
-                let stockRestored = false;
                 try {
                     const snap = await get(dbRef(db, `orders/${order.key}`));
                     const fresh = snap.val();
@@ -3153,49 +3254,95 @@ ${itemSummary || '取消品項'}
                         alert('訂單狀態已更新，請重新整理後再操作。');
                         return;
                     }
-                    const shouldRestoreStock = hasStockBeenDeducted(fresh) && !fresh.stockRestored;
                     const amount = Math.max(0, Number(fresh.total) || 0);
-                    const refundItems = [
-                        ...(fresh.items || []).filter(i => !String(i.name || '').includes(' [加點]')),
-                        ...Object.values(fresh.addonPayments || {}).flatMap(payment => payment.items || [])
-                    ].map(item => ({ name: item.name || '餐點', qty: Number(item.qty) || 0, unitPrice: Number(item.price) || 0 }));
-                    (fresh.checkoutOptions || []).forEach(option => refundItems.push({ name: `附加服務：${option.name || '附加服務'}`, qty: 1, unitPrice: Number(option.price) || 0 }));
-                    Object.values(fresh.addonPayments || {}).forEach(payment => (payment.checkoutOptions || []).forEach(option => refundItems.push({ name: `附加服務：${option.name || '附加服務'}`, qty: 1, unitPrice: Number(option.price) || 0 })));
-                    if (!confirm(`確認整筆取消訂單 #${fresh.number}？${shouldRestoreStock ? '\n已扣庫存將一併回補。' : ''}\n待退款金額：$${amount.toLocaleString('zh-TW')}`)) return;
-
-                    if (shouldRestoreStock) {
-                        const stockOk = await adjustOrderStock(fresh, 1);
-                        if (!stockOk) { alert('庫存回補失敗，訂單尚未取消。'); return; }
-                        stockRestored = true;
+                    const shouldRestoreStock = hasStockBeenDeducted(fresh) && fresh.stockRestored !== true;
+                    const addonPayments = fresh.addonPayments || {};
+                    const addonAmount = Object.values(addonPayments).reduce((sum, payment) => sum + Math.max(0, Number(payment?.amount) || 0), 0);
+                    const mainAmount = Math.max(0, fresh.baseTotal !== undefined && fresh.baseTotal !== null
+                        ? Number(fresh.baseTotal) || 0
+                        : amount - addonAmount);
+                    const allocatedAmount = mainAmount + addonAmount;
+                    if (Math.abs(allocatedAmount - amount) > 0.01) {
+                        alert(`付款來源金額與訂單總額不一致，已暫停整筆退款，避免超退。\n訂單剩餘金額：$${amount.toLocaleString('zh-TW')}\n主訂單付款：$${mainAmount.toLocaleString('zh-TW')}\n加點付款：$${addonAmount.toLocaleString('zh-TW')}\n請先核對這筆舊訂單的付款紀錄。`);
+                        return;
                     }
 
+                    const mainStockItems = (fresh.items || [])
+                        .filter(item => !String(item?.name || '').includes(' [加點]'))
+                        .map(item => ({ id: item.id ?? null, name: item.name || '餐點', qty: Number(item.qty) || 0, unitPrice: Number(item.price) || 0 }));
+                    const refundRecordsToCreate = [];
                     const createdAt = Date.now();
-                    const recordId = `rf_${createdAt}_all`;
+                    const mainOptions = (fresh.checkoutOptions || []).map(option => ({ name: `附加服務：${option.name || '附加服務'}`, qty: 1, unitPrice: Number(option.price) || 0 }));
+                    if (mainAmount > 0 || (shouldRestoreStock && mainStockItems.length > 0)) {
+                        refundRecordsToCreate.push({
+                            id: `rf_${createdAt}_main`, items: [...mainStockItems, ...mainOptions], amount: mainAmount,
+                            status: mainAmount > 0 ? 'pending' : 'completed', method: mainAmount > 0 ? '現金' : '不涉及退款', createdAt, completedAt: mainAmount > 0 ? null : createdAt, fullCancellation: true,
+                            sourcePaymentMethod: fresh.paymentMethod === 'LINE Pay' ? 'LINE Pay' : '現金',
+                            stockRestored: shouldRestoreStock ? false : true
+                        });
+                    }
+                    Object.entries(addonPayments).forEach(([addonKey, payment], index) => {
+                        const addonValue = Math.max(0, Number(payment?.amount) || 0);
+                        if (addonValue <= 0 && !(shouldRestoreStock && (payment.items || []).length > 0)) return;
+                        const addonItems = (payment.items || []).map(item => ({ id: item.id ?? null, name: item.name || '餐點', qty: Number(item.qty) || 0, unitPrice: Number(item.price) || 0 }));
+                        const addonOptions = (payment.checkoutOptions || []).map(option => ({ name: `附加服務：${option.name || '附加服務'}`, qty: 1, unitPrice: Number(option.price) || 0 }));
+                        refundRecordsToCreate.push({
+                            id: `rf_${createdAt}_addon_${index}`, items: [...addonItems, ...addonOptions], amount: addonValue,
+                            status: addonValue > 0 ? 'pending' : 'completed', method: addonValue > 0 ? '現金' : '不涉及退款', createdAt, completedAt: addonValue > 0 ? null : createdAt, fullCancellation: true,
+                            sourcePaymentMethod: payment?.paymentMethod === 'LINE Pay' ? 'LINE Pay' : '現金',
+                            addonPaymentKey: addonKey, stockRestored: shouldRestoreStock ? false : true
+                        });
+                    });
+                    const alreadyPending = getRefundRecords(fresh).some(record => record.fullCancellation === true && record.status !== 'completed');
+                    if (alreadyPending && fresh.cancelAllRequested === true && countRemainingOrderItems(fresh) === 0) {
+                        alert('這筆整筆取消已在處理中，請勿重複操作。');
+                        return;
+                    }
+                    if (!confirm(`確認整筆取消訂單 #${fresh.number}？\n主訂單退款：$${mainAmount.toLocaleString('zh-TW')}（${fresh.paymentMethod || '現金'}）\n加點退款：$${addonAmount.toLocaleString('zh-TW')}\n待退款總額：$${amount.toLocaleString('zh-TW')}\n已付款品項將在對應退款確認完成後回補庫存。`)) return;
+
                     const result = await runTransaction(dbRef(db, `orders/${order.key}`), current => {
                         if (!current || !['paid', 'cancel_requested', 'done', 'archived'].includes(current.status)) return;
                         if (Math.abs((Number(current.total) || 0) - amount) > 0.001) return;
-                        const existingRecords = getRefundRecords(current).map(record => ({ ...record }));
-                        const alreadyProcessingFullCancellation = existingRecords.some(record => record.fullCancellation === true && record.status !== 'completed');
-                        if (alreadyProcessingFullCancellation && current.cancelAllRequested === true && countRemainingOrderItems(current) === 0) return;
-                        if (stockRestored && current.stockRestored === true) return;
-                        const hasPendingFullCancellation = existingRecords.some(record => record.fullCancellation === true && record.status !== 'completed');
-                        if (amount > 0 && !hasPendingFullCancellation) existingRecords.push({
-                            id: recordId, items: refundItems, amount, status: 'pending', method: '現金',
-                            createdAt, fullCancellation: true, sourcePaymentMethod: current.paymentMethod === 'LINE Pay' ? 'LINE Pay' : '現金'
-                        });
-                        current.refundRecords = existingRecords;
-                        current.refundDue = existingRecords.filter(record => record.status !== 'completed').reduce((sum, record) => sum + (Number(record.amount) || 0), 0);
+                        if (current.cancelAllRequested === true && countRemainingOrderItems(current) === 0) return;
+                        const currentRecords = getRefundRecords(current).map(record => ({ ...record }));
+                        if (currentRecords.some(record => record.fullCancellation === true && record.status !== 'completed')) return;
+                        const currentAddonEntries = Object.entries(current.addonPayments || {});
+                        const currentAddonAmount = currentAddonEntries.reduce((sum, [, payment]) => sum + Math.max(0, Number(payment?.amount) || 0), 0);
+                        const currentMainAmount = Math.max(0, current.baseTotal !== undefined && current.baseTotal !== null
+                            ? Number(current.baseTotal) || 0
+                            : (Number(current.total) || 0) - currentAddonAmount);
+                        if (Math.abs(currentMainAmount + currentAddonAmount - (Number(current.total) || 0)) > 0.01) return;
+                        if (Math.abs(currentMainAmount - mainAmount) > 0.001 || currentAddonEntries.length !== Object.keys(addonPayments).length) return;
+                        if (JSON.stringify(current.items || []) !== JSON.stringify(fresh.items || []) || JSON.stringify(current.checkoutOptions || []) !== JSON.stringify(fresh.checkoutOptions || [])) return;
+                        for (const [key, payment] of currentAddonEntries) {
+                            const expected = addonPayments[key];
+                            if (!expected || Math.abs((Number(payment?.amount) || 0) - (Number(expected?.amount) || 0)) > 0.001 || (payment?.paymentMethod || '現金') !== (expected?.paymentMethod || '現金')) return;
+                            if (JSON.stringify(payment?.items || []) !== JSON.stringify(expected?.items || []) || JSON.stringify(payment?.checkoutOptions || []) !== JSON.stringify(expected?.checkoutOptions || [])) return;
+                        }
+                        if (current.originalBaseTotal === undefined || current.originalBaseTotal === null) {
+                            const priorMainRefunds = currentRecords.filter(record => !record.addonPaymentKey && record.fullCancellation !== true).reduce((sum, record) => sum + (Number(record.amount) || 0), 0);
+                            current.originalBaseTotal = current.baseTotal !== undefined && current.baseTotal !== null
+                                ? Math.max(0, (Number(current.baseTotal) || 0) + priorMainRefunds)
+                                : Math.max(0, currentMainAmount + priorMainRefunds);
+                        }
+                        const records = [...currentRecords, ...refundRecordsToCreate.map(record => ({ ...record, items: record.items.map(item => ({ ...item })) }))];
+                        current.refundRecords = records;
+                        current.refundDue = records.filter(record => record.status !== 'completed').reduce((sum, record) => sum + (Number(record.amount) || 0), 0);
                         current.refundStatus = current.refundDue > 0 ? 'pending' : 'none';
                         current.items = [];
                         current.checkoutOptions = [];
                         const payments = { ...(current.addonPayments || {}) };
                         Object.keys(payments).forEach(key => {
-                            payments[key] = { ...payments[key], items: [], checkoutOptions: [] };
+                            const payment = { ...payments[key] };
+                            if (payment.originalAmount === undefined || payment.originalAmount === null) {
+                                const priorAddonRefunds = currentRecords.filter(record => record.addonPaymentKey === key && record.fullCancellation !== true).reduce((sum, record) => sum + (Number(record.amount) || 0), 0);
+                                payment.originalAmount = Math.max(0, (Number(payment.amount) || 0) + priorAddonRefunds);
+                            }
+                            payments[key] = { ...payment, items: [], checkoutOptions: [] };
                         });
                         current.addonPayments = payments;
                         current.cancelAllRequested = true;
                         current.cancelledBy = actor;
-                        current.stockRestored = shouldRestoreStock || !!current.stockRestored;
                         current.status = current.refundDue > 0 ? 'paid' : 'cancelled';
                         current.cancelledAt = current.refundDue > 0 ? null : createdAt;
                         if (current.refundDue <= 0) current.cancellationCompletedAt = createdAt;
@@ -3203,12 +3350,16 @@ ${itemSummary || '取消品項'}
                         return current;
                     });
                     if (!result.committed) {
-                        if (stockRestored) {
-                            const rollbackOk = await adjustOrderStock(fresh, -1);
-                            if (!rollbackOk) console.error('整筆取消交易未提交，庫存反向補償失敗，請人工核對庫存。', order.key);
-                        }
-                        alert('訂單資料已更新，取消未完成；如庫存已回補，系統已嘗試反向補償，請重新確認。');
+                        alert('訂單資料已被其他操作更新，取消未完成；請重新整理並核對退款狀態。');
                         return;
+                    }
+                    const committedOrder = result.snapshot?.val();
+                    const noPendingRefunds = !(committedOrder?.refundRecords || []).some(record => record.status !== 'completed');
+                    if (noPendingRefunds) {
+                        for (const record of (committedOrder?.refundRecords || []).filter(record => refundRecordsToCreate.some(created => created.id === record.id) && record.status === 'completed' && record.stockRestored === false)) {
+                            const restored = await restoreCompletedRefundStock(order.key, record.id);
+                            if (!restored) alert('零金額取消已完成，但對應庫存尚未確認回補。系統已避免重複回補，請核對庫存與退款紀錄。');
+                        }
                     }
                     try {
                         const callingSnap = await get(dbRef(db, 'currentCallingNumber'));
@@ -3218,12 +3369,6 @@ ${itemSummary || '取消品項'}
                         alert('取消流程已處理，但叫號清除失敗，請稍後確認目前叫號。');
                     }
                 } catch (error) {
-                    if (stockRestored) {
-                        try {
-                            const rollbackOk = await adjustOrderStock(order, -1);
-                            if (!rollbackOk) console.error('整筆取消失敗，庫存反向補償未提交，請人工核對庫存。', order.key);
-                        } catch (rollbackError) { console.error('整筆取消庫存反向補償失敗：', rollbackError); }
-                    }
                     alert('整筆取消失敗：' + (error?.message || error));
                 } finally {
                     const nextLocks = { ...cancellationLocks.value };
@@ -3287,8 +3432,8 @@ const getItemOptionsText = (item) => {
 const getAddonPayments = (order) => Object.entries(order?.addonPayments || {}).map(([key, payment]) => ({ key, ...payment })).filter(addon => {
     const hasItems = Array.isArray(addon.items) && addon.items.length > 0;
     const hasOptions = Array.isArray(addon.checkoutOptions) && addon.checkoutOptions.length > 0;
-    const hasPendingRefund = getRefundRecords(order).some(record => record.status !== 'completed' && record.addonPaymentKey === addon.key);
-    return hasItems || hasOptions || hasPendingRefund;
+    const hasRefundHistory = getRefundRecords(order).some(record => record.addonPaymentKey === addon.key);
+    return hasItems || hasOptions || hasRefundHistory;
 });
 const getBaseOrderAmount = (order) => {
     if (order?.originalBaseTotal !== undefined && order?.originalBaseTotal !== null) return Math.max(0, Number(order.originalBaseTotal) || 0);
@@ -3396,7 +3541,7 @@ const toggleItemReady = (order, itemIndex) => {
             return { 
                 shopName, isLoggedIn, loginUser, loginPass, loginError, checkLogin, logout,
                 branchId, branchNames, branchName, branchOrderUrl, switchBranch, activeBranches, archivedBranches, showBranchManager, newBranchName, branchManagerBusy, createBranch, archiveBranch, restoreBranch, deleteBranch, editBranchName, exportBranchExcel,
-                selectedDate, isToday, formattedDateString, pendingOrders, processingOrders, historyOrders, cancelledOrders, refundOrders, markRefundGroupCompleted, getRefundRecords, getPendingRefundAmount, getPendingRefundGroups, getRefundSourceMethod, refundMethodSelections, amountModalOrder, toggleOrderAmountDetails, closeOrderAmountDetails, getAddonPaymentOriginalAmount, getCompletedRefundAmount, getTotalRefundAmount, getOrderNetAmount, hasOrderAmountAnomaly, formatRecordTime, canCompleteOrder, isCancellationReady, areAllItemsReady, cancelSelection, openCancelSelector, adjustCancelQty, confirmItemCancellation, cancelCheckoutOption, getAddonPayments, getItemOptionsText, getBaseOrderAmount, getAddonOrderAmount, getMainOrderItems, toggleAddonItemReady, deleteAddonPaymentItem,
+                selectedDate, isToday, formattedDateString, pendingOrders, processingOrders, historyOrders, cancelledOrders, refundOrders, markRefundGroupCompleted, retryRefundStockRestore, getRefundRecords, getPendingRefundAmount, getPendingRefundGroups, getRefundSourceMethod, refundMethodSelections, amountModalOrder, toggleOrderAmountDetails, closeOrderAmountDetails, getAddonPaymentOriginalAmount, getRefundSourceOriginalAmount, getCompletedRefundAmount, getTotalRefundAmount, getOrderNetAmount, hasOrderAmountAnomaly, formatRecordTime, canCompleteOrder, isCancellationReady, areAllItemsReady, cancelSelection, openCancelSelector, adjustCancelQty, confirmItemCancellation, cancelCheckoutOption, getAddonPayments, getItemOptionsText, getBaseOrderAmount, getAddonOrderAmount, getMainOrderItems, toggleAddonItemReady, deleteAddonPaymentItem,
                 dailyRevenue, cashRevenue, linePayRevenue, completedOrdersCount, reportRefundRecords, salesReport, showReport, updateStatus, exportCombinedReport, cancelRequestedOrders, approveCancellation, rejectCancellation, archiveOrder,
                 shopIsOpen, toggleShopStatus, deleteOrder, deleteHistoryOrder, deleteOrderItem, toggleItemReady,
                 deleteAllOrdersByDate, currentTab, frontTab, isDesktop, menuSettings, 
