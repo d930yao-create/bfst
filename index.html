@@ -59,6 +59,7 @@
     </div>
     
     <audio id="pickupSound" src="https://www.soundjay.com/buttons/sounds/beep-07.mp3" preload="auto"></audio>
+    <div v-if="orderRestoreError" class="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-800 z-30">{{ orderRestoreError }}</div>
 
     <div v-if="!hasEnteredShop" class="flex-1 w-full bg-[#FDFBF7] overflow-y-auto">
         <div class="min-h-full flex flex-col items-center py-10 px-4">
@@ -548,6 +549,7 @@
             const trackedNumber = ref(null);
             const tempTrackInput = ref('');
             const trackError = ref('');
+            const orderRestoreError = ref('');
             const isTrackedNumberCalled = ref(false);
 
             const phoneSuffix = ref('');
@@ -667,11 +669,16 @@
                         const data = snapshot.val();
                         if (data) {
                             myOrder.value = { ...data, key: snapshot.key };
+                            orderRestoreError.value = '';
                             hasEnteredShop.value = true;
                         } else {
+                            // 空快照不等於權限錯誤；保留 key，避免暫時讀取問題讓顧客失去追蹤索引。
                             myOrder.value = null;
-                            localStorage.removeItem(storageKey('jiantou_order_key'));
+                            orderRestoreError.value = '目前找不到這筆訂單資料，已保留原追蹤資訊。請確認分店或稍後重試。';
                         }
+                    }, (error) => {
+                        console.error('恢復顧客訂單失敗：', error);
+                        orderRestoreError.value = `訂單讀取失敗：${error?.message || 'Firebase 權限或網路異常'}。原追蹤資訊已保留。`;
                     });
                 }
                 
@@ -681,17 +688,22 @@
                         const data = snapshot.val();
                         if (data) {
                             myAddonOrder.value = { ...data, key: snapshot.key };
+                            orderRestoreError.value = '';
                         } else {
                             myAddonOrder.value = null;
-                            localStorage.removeItem(storageKey('jiantou_addon_key'));
+                            orderRestoreError.value = '加點訂單目前無法讀取，已保留原追蹤資訊。';
                         }
+                    }, (error) => {
+                        console.error('恢復加點訂單失敗：', error);
+                        orderRestoreError.value = `加點訂單讀取失敗：${error?.message || 'Firebase 權限或網路異常'}。原追蹤資訊已保留。`;
                     });
                 }
 
                 const savedTrack = localStorage.getItem(storageKey('jiantou_tracked_number'));
                 if (savedTrack) {
-                    trackedNumber.value = savedTrack; 
+                    trackedNumber.value = savedTrack;
                     hasEnteredShop.value = true;
+                    if (!savedOrderKey) orderRestoreError.value = '目前只保存了取餐號碼，沒有可驗證的訂單 key；為保護隱私，無法只靠單號讀取訂單。原保存資料已保留。';
                 }
             });
 
@@ -1016,16 +1028,21 @@
                     const data = snapshot.val();
                     if (data) {
                         myOrder.value = { ...data, key: snapshot.key };
+                        orderRestoreError.value = '';
                     } else {
                         myOrder.value = null;
-                        localStorage.removeItem(storageKey('jiantou_order_key'));
+                        orderRestoreError.value = '訂單暫時無法讀取，原追蹤資訊已保留。';
                     }
+                }, (error) => {
+                    console.error('即時訂單監聽失敗：', error);
+                    orderRestoreError.value = `訂單即時更新失敗：${error?.message || 'Firebase 權限或網路異常'}。`;
                 });
             };
 
             const resetOrder = () => {
                 myOrder.value = null;
                 myAddonOrder.value = null;
+                orderRestoreError.value = '';
                 trackedNumber.value = null;
                 isTrackedNumberCalled.value = false;
                 showPickupModal.value = false;
@@ -1041,6 +1058,7 @@
             const startNewOrder = () => {
                 myOrder.value = null;
                 myAddonOrder.value = null;
+                orderRestoreError.value = '';
                 trackedNumber.value = null;
                 isTrackedNumberCalled.value = false;
                 cart.value = {};
@@ -1078,8 +1096,36 @@
             };
 
             const startTracking = async () => {
-                if (!tempTrackInput.value) return;
-                trackError.value = '為保護顧客訂單隱私，不能只用手機末三碼查詢他人訂單。請使用送單後此裝置自動保存的訂單追蹤，或回到原裝置查看。';
+                const enteredNumber = String(tempTrackInput.value || '').trim();
+                if (!enteredNumber) return;
+                trackError.value = '';
+                try {
+                    if (!auth.currentUser) await signInAnonymously(auth);
+                    const savedOrderKey = localStorage.getItem(storageKey('jiantou_order_key'));
+                    if (!savedOrderKey) {
+                        trackError.value = '這台裝置沒有保存可驗證的訂單。請向店家確認。';
+                        return;
+                    }
+                    const snapshot = await get(dbRef(db, `orders/${savedOrderKey}`));
+                    const data = snapshot.val();
+                    if (!data) {
+                        trackError.value = '已保存的訂單目前無法讀取，可能是訂單已不存在或權限／網路異常；追蹤 key 已保留。';
+                        return;
+                    }
+                    if (!auth.currentUser?.uid || data.ownerUid !== auth.currentUser.uid || String(data.number) !== enteredNumber) {
+                        trackError.value = '輸入的單號與這台裝置保存的訂單不符，無法完成驗證。';
+                        return;
+                    }
+                    myOrder.value = { ...data, key: snapshot.key };
+                    trackedNumber.value = String(data.number);
+                    isTrackedNumberCalled.value = data.status === 'done' || data.status === 'archived';
+                    localStorage.setItem(storageKey('jiantou_tracked_number'), String(data.number));
+                    hasEnteredShop.value = true;
+                    isTrackingMode.value = false;
+                } catch (error) {
+                    console.error('訂單追蹤查詢失敗：', error);
+                    trackError.value = `查詢失敗：${error?.message || 'Firebase 權限或網路異常'}。原訂單追蹤資訊已保留。`;
+                }
             };
 
             const stopTracking = () => {
@@ -1129,7 +1175,7 @@
                 shopIsOpen, showDetails, isConfirming, openConfirmation,
                 resetOrder, cancelOrder, requestCancellation, showPickupModal, closePickupModal,
                 progressSteps, getProgressStep, getStatusIcon, getStatusDescription, getStatusBadgeClass, getStatusPanelClass,
-                isTrackingMode, tempTrackInput, startTracking, trackedNumber, isTrackedNumberCalled, stopTracking,
+                isTrackingMode, tempTrackInput, startTracking, trackedNumber, isTrackedNumberCalled, stopTracking, orderRestoreError,
                 hasEnteredShop, enterShop, trackError,
                 selectedItemForOptions, optSelections, isOptSelected, handleOptSelect, confirmAddOptions,
                 phoneSuffix, 
