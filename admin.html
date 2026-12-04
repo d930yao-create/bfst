@@ -112,31 +112,11 @@
                     <span class="w-1.5 h-1.5 rounded-full" :class="shopIsOpen ? 'bg-green-500' : 'bg-stone-400'"></span>{{ shopIsOpen ? '營業中' : '休息中' }}
                 </button>
             </div>
-            <button @click="showStockAlert = true" class="relative flex items-center justify-center w-9 h-9 rounded-lg bg-amber-50 text-amber-700 border border-amber-100" title="庫存提醒" aria-label="庫存提醒">
-                <span class="material-icons-round text-lg">inventory</span><span v-if="stockAlertCount" class="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-red-600 text-white text-[9px] font-bold flex items-center justify-center">{{ stockAlertCount }}</span>
-            </button>
             <button @click="showReport=true" class="flex items-center gap-2 ml-auto min-w-0 rounded-lg px-2 py-1 hover:bg-stone-50 active:bg-stone-100" title="營收報表">
                 <span class="text-right leading-tight"><span class="block text-[10px] text-stone-400">{{ isToday ? '今日營收' : '歷史營收' }}</span><span class="block text-lg sm:text-xl font-bold text-primary tabular-nums">${{ dailyRevenue }}</span></span>
                 <span class="material-icons-round text-stone-400 text-lg">bar_chart</span>
             </button>
         </header>
-
-        <div v-if="showStockAlert" class="fixed inset-0 z-[125] bg-stone-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-5" @click.self="showStockAlert=false">
-            <section class="bg-white w-full sm:max-w-md max-h-[80dvh] rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden">
-                <header class="px-4 py-3 border-b border-stone-200 flex items-center justify-between">
-                    <div><h3 class="font-bold text-stone-800">庫存提醒</h3><p class="text-[10px] text-stone-400 mt-0.5">此分店庫存為 0 或剩餘 5 件以下的商品</p></div>
-                    <button @click="showStockAlert=false" class="w-8 h-8 rounded-full bg-stone-100 text-stone-500 flex items-center justify-center"><span class="material-icons-round">close</span></button>
-                </header>
-                <div class="p-3 overflow-y-auto space-y-2">
-                    <div v-if="!stockAlertItems.length" class="text-center text-sm text-stone-400 py-8">目前沒有低庫存商品</div>
-                    <article v-for="item in stockAlertItems" :key="item.id" class="flex items-center justify-between gap-3 p-3 rounded-xl border" :class="Number(item.stock)<=0 ? 'bg-red-50 border-red-100' : 'bg-amber-50 border-amber-100'">
-                        <div class="min-w-0"><p class="font-bold text-sm text-stone-800 truncate">{{ item.name }}</p><p class="text-[10px] text-stone-500">{{ item.category || '未分類' }}</p></div>
-                        <span class="text-xs font-black whitespace-nowrap" :class="Number(item.stock)<=0 ? 'text-red-600' : 'text-amber-700'">{{ Number(item.stock)<=0 ? '已售完' : `剩餘 ${Number(item.stock)} 件` }}</span>
-                    </article>
-                </div>
-                <footer class="p-3 border-t border-stone-100"><button @click="showStockAlert=false; currentTab='menu'; frontTab='menu'" class="w-full py-2.5 rounded-lg bg-stone-800 text-white text-sm font-bold">前往菜單管理</button></footer>
-            </section>
-        </div>
 
         <nav class="flex lg:hidden bg-stone-100 p-1 gap-1 border-b border-stone-200 flex-shrink-0 overflow-x-auto nav-scrollbar">
             <button @click="currentTab='pending'" class="flex-shrink-0 px-3 py-2 rounded-lg text-sm font-bold transition-colors" :class="currentTab==='pending' ? 'bg-white shadow text-stone-800' : 'text-stone-400'">待結帳 ({{ pendingOrders.length }})<span v-if="cancelRequestedOrders.length" class="ml-1 text-amber-600">· 取消 {{ cancelRequestedOrders.length }}</span></button>
@@ -1053,9 +1033,10 @@
                 <button @click="showBranchManager=false" class="text-stone-300 hover:text-white text-xl">✕</button>
             </header>
             <div class="p-4 overflow-y-auto space-y-5">
+                <p v-if="!branchConfigLoaded" class="text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2">正在讀取分店資料，完成前暫停新增，避免分店代碼判斷錯誤。</p>
                 <form @submit.prevent="createBranch" class="flex flex-col sm:flex-row gap-2">
                     <input v-model="newBranchName" maxlength="40" placeholder="輸入新分店名稱，例如 C 店" class="flex-1 border border-stone-200 rounded-lg px-3 py-2.5 text-sm outline-none focus:border-stone-400">
-                    <button type="submit" :disabled="branchManagerBusy" class="bg-stone-800 text-white font-bold rounded-lg px-4 py-2.5 text-sm disabled:opacity-50">＋ 新增分店</button>
+                    <button type="submit" :disabled="branchManagerBusy || !branchConfigLoaded" class="bg-stone-800 text-white font-bold rounded-lg px-4 py-2.5 text-sm disabled:opacity-50">＋ 新增分店</button>
                 </form>
                 <section class="space-y-2">
                     <div class="flex items-center justify-between"><h4 class="font-bold text-sm">營業分店</h4><span class="text-xs text-stone-400">{{ activeBranches.length }} 間</span></div>
@@ -1303,6 +1284,7 @@
 const isConnected = ref(true);
 const branchNames = ref({});
 const branchConfigs = ref({});
+const branchConfigLoaded = ref(false);
 const branchName = computed(() => branchNames.value[branchId] || branchConfigs.value[branchId]?.name || `${branchId}店`);
 const activeBranches = computed(() => Object.entries(branchConfigs.value).filter(([id, cfg]) => cfg && cfg.archived !== true).sort(([a],[b]) => a.localeCompare(b, 'en', { numeric: true })).map(([id, cfg]) => ({ id, name: cfg.name || branchNames.value[id] || `${id}店`, shopStatus: cfg.shopStatus === true })));
 const archivedBranches = computed(() => Object.entries(branchConfigs.value).filter(([id, cfg]) => cfg && cfg.archived === true).sort(([a],[b]) => a.localeCompare(b, 'en', { numeric: true })).map(([id, cfg]) => ({ id, name: cfg.name || branchNames.value[id] || `${id}店`, shopStatus: cfg.shopStatus === true })));
@@ -1333,9 +1315,33 @@ const createBranch = async () => {
     const name = newBranchName.value.trim();
     if (!name) { alert('請先輸入分店名稱'); return; }
     if (branchManagerBusy.value) return;
+    if (!branchConfigLoaded.value) {
+        alert('分店資料仍在載入，請稍候再新增，避免使用到錯誤的分店代碼。');
+        return;
+    }
+    if (!auth.currentUser) {
+        alert('登入狀態已失效，請重新登入後再試。');
+        return;
+    }
     branchManagerBusy.value = true;
+    let id = '';
     try {
-        const id = getNextBranchId();
+        id = getNextBranchId();
+        // 以 Firebase 即時資料再次確認候選代碼未被使用，避免畫面資料尚未同步時覆蓋既有分店。
+        while (true) {
+            const [configSnap, branchSnap] = await Promise.all([
+                get(rawDbRef(db, `branchConfig/${id}`)),
+                get(rawDbRef(db, `branches/${id}`))
+            ]);
+            if (!configSnap.exists() && !branchSnap.exists()) break;
+            branchConfigs.value = {
+                ...branchConfigs.value,
+                [id]: configSnap.exists() && configSnap.val() && typeof configSnap.val() === 'object'
+                    ? configSnap.val()
+                    : { name: '已存在' }
+            };
+            id = getNextBranchId();
+        }
         const now = Date.now();
         const updates = {
             [`branchConfig/${id}/name`]: name,
@@ -1354,7 +1360,19 @@ const createBranch = async () => {
         branchNames.value = { ...branchNames.value, [id]: name };
         newBranchName.value = '';
         alert(`已新增「${name}」（${id}）！`);
-    } catch (error) { alert('新增分店失敗：' + (error?.message || error)); }
+    } catch (error) {
+        console.error('新增分店失敗', {
+            code: error?.code || '',
+            message: error?.message || String(error),
+            branchId: id,
+            authUid: auth.currentUser?.uid || null,
+            projectId: app.options.projectId
+        });
+        const detail = error?.code === 'PERMISSION_DENIED' || error?.code === 'permission_denied'
+            ? `Firebase 拒絕寫入。請確認目前登入 UID 是否為管理員 UID。\n目前 UID：${auth.currentUser?.uid || '未登入'}\nFirebase 專案：${app.options.projectId}\n預計分店代碼：${id || '尚未產生'}`
+            : (error?.message || String(error));
+        alert('新增分店失敗：' + detail);
+    }
     finally { branchManagerBusy.value = false; }
 };
 const archiveBranch = async (id) => {
@@ -1603,7 +1621,6 @@ const moveCategoryDown = (idx) => {
             const allOrders = ref([]);
             const filteredOrders = ref([]);
             const showReport = ref(false);
-            const showStockAlert = ref(false);
             const selectedDate = ref('');
             const shopIsOpen = ref(false);
             const cancelSelection = ref({});
@@ -1684,6 +1701,7 @@ const moveCategoryDown = (idx) => {
                 
                 authStateUnsubscribe = onAuthStateChanged(auth, async (user) => {
                     clearAuthListeners();
+                    branchConfigLoaded.value = false;
                     if (user) {
                         isLoggedIn.value = true;
                         try {
@@ -1732,6 +1750,7 @@ const moveCategoryDown = (idx) => {
                             });
                             branchConfigs.value = configs;
                             branchNames.value = names;
+                            branchConfigLoaded.value = true;
                         }, true);
                         
                         listenToAuthData('brandInfo', s => {
@@ -1781,6 +1800,9 @@ const moveCategoryDown = (idx) => {
                         });
                     } else {
                         isLoggedIn.value = false;
+                        branchConfigLoaded.value = false;
+                        branchConfigs.value = {};
+                        branchNames.value = {};
                         clearAuthListeners();
                     }
                 });
@@ -1828,8 +1850,6 @@ const moveCategoryDown = (idx) => {
             });
 
             const activeMenuSettings = computed(() => menuSettings.value.filter(item => item.active));
-            const stockAlertItems = computed(() => menuSettings.value.filter(item => item && item.stock !== null && item.stock !== undefined && item.stock !== '' && Number.isFinite(Number(item.stock)) && Number(item.stock) <= 5).sort((a, b) => Number(a.stock) - Number(b.stock)));
-            const stockAlertCount = computed(() => stockAlertItems.value.length);
             const validOrders = computed(() => filteredOrders.value.filter(o => o.status === 'paid' || o.status === 'cancel_requested' || o.status === 'done' || o.status === 'archived'));
             const dailyRevenue = computed(() => validOrders.value.reduce((sum, o) => sum + (Number(o.total) || 0), 0));
             const cashRevenue = computed(() => validOrders.value.reduce((sum, o) => {
@@ -2295,17 +2315,55 @@ const submitPosOrder = async () => {
 
     const todayStr = `${new Date().getFullYear()}/${(new Date().getMonth()+1).toString().padStart(2,'0')}/${new Date().getDate().toString().padStart(2,'0')}`;
     const activeNumbers = allOrders.value
-        .filter(o => o.dateString === todayStr && !['archived', 'cancelled'].includes(o.status) && !o.isAddon)
+        .filter(o => o.dateString === todayStr && !['archived', 'cancelled'].includes(o.status))
         .map(o => String(o.number));
 
-    let finalNumber = suffixStr;
+let finalNumber = suffixStr;
     if (activeNumbers.includes(suffixStr)) {
-        let counter = 0;
-        do { finalNumber = `${suffixStr}${counter++}`; } while (activeNumbers.includes(finalNumber) && counter < 10000);
-        if (counter >= 10000 && activeNumbers.includes(finalNumber)) { alert('目前無法分配取餐號碼，請稍後再試。'); return; }
+        if (suffixStr.length === 3) {
+            let counter = Math.floor(Math.random() * 9) + 1;
+            let attempts = 0;
+            while (activeNumbers.includes(`${suffixStr}${counter}`) && attempts < 10) {
+                counter++;
+                if (counter > 9) counter = 1;
+                attempts++;
+            }
+            finalNumber = (attempts >= 10) ? `${suffixStr}${Math.floor(Math.random() * 90) + 10}` : `${suffixStr}${counter}`;
+            if (!confirm(`⚠️ 撞號提醒！\n單號將自動微調為「${finalNumber}」，確定結帳嗎？`)) return;
+
+        } else if (suffixStr.length === 4) {
+            let counter = Math.floor(Math.random() * 9) + 1;
+            let attempts = 0;
+            while (activeNumbers.includes(`${suffixStr}${counter}`) && attempts < 10) {
+                counter++;
+                if (counter > 9) counter = 1;
+                attempts++;
+            }
+            if (attempts >= 10) {
+                do { finalNumber = String(Math.floor(Math.random() * 90000) + 10000); } while (activeNumbers.includes(finalNumber));
+            } else {
+                finalNumber = `${suffixStr}${counter}`;
+            }
+            if (!confirm(`⚠️ 撞號提醒！\n單號將自動微調為「${finalNumber}」，確定結帳嗎？`)) return;
+
+        } else {
+            let newNum = suffixStr;
+            let attempts = 0;
+            while (activeNumbers.includes(newNum) && attempts < 20) {
+                let lastDigit = Math.floor(Math.random() * 10);
+                newNum = suffixStr.slice(0, 4) + lastDigit;
+                attempts++;
+            }
+            if (attempts >= 20) {
+                do { newNum = String(Math.floor(Math.random() * 90000) + 10000); } while (activeNumbers.includes(newNum));
+            }
+            finalNumber = newNum;
+            if (!confirm(`⚠️ 五碼撞號提醒！\n單號將微調為「${finalNumber}」，確定結帳嗎？`)) return;
+        }
     }
 
     const newCartItems = [];
+    let requiresStockCheck = false; 
  
     for (const cartKey in posCart.value) {
         const cItem = posCart.value[cartKey];
@@ -2315,17 +2373,35 @@ const submitPosOrder = async () => {
             price: cItem.item.price + cItem.optionsPrice,
             qty: cItem.qty, options: cItem.options
         });
+        const menuItem = menuSettings.value.find(m => m.id === cItem.item.id);
+        if (menuItem && menuItem.stock !== null && menuItem.stock !== '' && menuItem.stock !== undefined) {
+            requiresStockCheck = true;
+        }
     }
     
-    let posStockDeducted = false;
-    {
+    if (requiresStockCheck) {
         try {
-            const stockOk = await adjustOrderStock({ items: newCartItems }, -1);
-            if (!stockOk) { alert('品項庫存不足，請重新確認。'); return; }
-            posStockDeducted = true;
+            const result = await runTransaction(dbRef(db, 'menu'), (currentMenu) => {
+                if (currentMenu === null) return currentMenu;
+                let canFulfill = true;
+                for (const cartItem of newCartItems) {
+                    const menuItem = currentMenu.find(m => m.id === cartItem.id);
+if (menuItem && menuItem.stock !== null && menuItem.stock !== '' && menuItem.stock !== undefined) {
+                        let currentStock = parseInt(menuItem.stock);
+                        if (!isNaN(currentStock) && currentStock < cartItem.qty) { canFulfill = false; break; }
+                        if (!isNaN(currentStock)) {
+                            currentStock -= cartItem.qty;
+                            if (currentStock <= 0) { currentStock = 0; } 
+                            menuItem.stock = currentStock;
+                        }
+                    }
+                }
+                if (!canFulfill) return; 
+                return currentMenu;
+            });
+            if (!result.committed) { alert('品項庫存不足，請重新確認。'); return; }
         } catch (error) {
-            alert('庫存更新失敗，請確認網路後再試一次。' + (error?.message ? `\n${error.message}` : ''));
-            return;
+            alert('網路連線不穩，請再試一次。'); return;
         }
     }
 
@@ -2334,24 +2410,14 @@ const submitPosOrder = async () => {
     }).filter(o => o);
  
     const now = new Date();
-    const posOrderRef = push(dbRef(db, 'orders'));
-    try {
-        await set(posOrderRef, {
-            branchId, branchName: branchName.value,
-            number: finalNumber, items: newCartItems, checkoutOptions: chosenCheckoutOptions,
-            total: Number(posFinalTotal.value) || 0, status: 'paid', stockDeducted: true, paidAt: serverTimestamp(), paymentMethod: posPaymentMethod.value,
-            createdAt: serverTimestamp(),
-            timeString: `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`,
-            dateString: todayStr
-        });
-    } catch (error) {
-        if (posStockDeducted) {
-            try { await adjustOrderStock({ items: newCartItems }, 1); }
-            catch (rollbackError) { console.error('POS 送單失敗後庫存回補失敗：', rollbackError); }
-        }
-        alert('現場訂單寫入失敗，系統已嘗試回補庫存。請確認網路後再試一次。' + (error?.message ? `\n${error.message}` : ''));
-        return;
-    }
+    push(dbRef(db, 'orders'), {
+        branchId, branchName: branchName.value,
+        number: finalNumber, items: newCartItems, checkoutOptions: chosenCheckoutOptions, 
+        total: Number(posFinalTotal.value) || 0, status: 'paid', stockDeducted: true, paidAt: serverTimestamp(), paymentMethod: posPaymentMethod.value, 
+        createdAt: serverTimestamp(),
+        timeString: `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`, 
+        dateString: todayStr
+    });
 
     posCart.value = {}; posPhoneSuffix.value = ''; posSelectedCheckoutOptions.value = [];
     isPosModalOpen.value = false; isPosCheckoutView.value = false; 
@@ -2610,12 +2676,6 @@ const removeMenuItem = (item) => {
                         const pendingAmount = Math.max(0, (Number(pendingItem.price) || 0) * pendingQty);
                         if (!confirm(`確認從待結帳訂單移除「${pendingItem.name || '餐點'} ×${pendingQty}」？\n本次不涉及退款，訂單金額將同步調整 $${pendingAmount.toLocaleString('zh-TW')}。`)) return;
 
-                        let pendingStockRestored = false;
-                        if (freshOrder.stockDeducted === true && !freshOrder.stockRestored) {
-                            const stockOk = await adjustOrderStock({ items: [{ ...pendingItem, qty: pendingQty }] }, 1);
-                            if (!stockOk) { alert('庫存回補失敗，品項尚未取消。'); return; }
-                            pendingStockRestored = true;
-                        }
                         const pendingResult = await runTransaction(dbRef(db, `orders/${order.key}`), current => {
                             if (!current || current.status !== 'pending') return;
                             const items = Array.isArray(current.items) ? current.items.map(i => ({ ...i })) : [];
@@ -2644,10 +2704,6 @@ const removeMenuItem = (item) => {
                         });
 
                         if (!pendingResult.committed) {
-                            if (pendingStockRestored) {
-                                try { await adjustOrderStock({ items: [{ ...pendingItem, qty: pendingQty }] }, -1); }
-                                catch (rollbackError) { console.error('待結帳品項取消失敗後庫存回復失敗：', rollbackError); }
-                            }
                             alert('待結帳訂單資料已更新，取消未完成。請重新整理後再試。');
                             return;
                         }
@@ -3153,22 +3209,7 @@ const deleteOrder = async (order) => {
             });
         } catch (error) { alert('取消訂單失敗：' + (error?.message || error)); }
     } else if (order.status === 'pending') {
-        if (!confirm(`確定取消尚未付款的訂單 #${order.number}？\n已扣除的庫存將回補，未付款訂單取消後將直接移除，不列入營收。`)) return;
-        let restored = false;
-        try {
-            if (order.stockDeducted === true && !order.stockRestored) {
-                const ok = await adjustOrderStock(order, 1);
-                if (!ok) { alert('庫存回補失敗，訂單尚未取消。'); return; }
-                restored = true;
-            }
-            await remove(dbRef(db, `orders/${order.key}`));
-        } catch (error) {
-            if (restored) {
-                try { await adjustOrderStock(order, -1); }
-                catch (rollbackError) { console.error('未付款訂單取消失敗後庫存回復失敗：', rollbackError); }
-            }
-            alert('取消未付款訂單失敗：' + (error?.message || error));
-        }
+        if (confirm(`確定取消尚未付款的訂單 #${order.number}？\n未付款訂單取消後將直接移除，不列入營收。`)) await remove(dbRef(db, `orders/${order.key}`));
     }
 };
 
@@ -3298,9 +3339,9 @@ const toggleItemReady = (order, itemIndex) => {
 
             return { 
                 shopName, isLoggedIn, loginUser, loginPass, loginError, checkLogin, logout,
-                branchId, branchNames, branchName, branchOrderUrl, switchBranch, activeBranches, archivedBranches, showBranchManager, newBranchName, branchManagerBusy, createBranch, archiveBranch, restoreBranch, deleteBranch, editBranchName, exportBranchExcel,
+                branchId, branchNames, branchName, branchOrderUrl, switchBranch, activeBranches, archivedBranches, showBranchManager, newBranchName, branchManagerBusy, branchConfigLoaded, createBranch, archiveBranch, restoreBranch, deleteBranch, editBranchName, exportBranchExcel,
                 selectedDate, isToday, formattedDateString, pendingOrders, processingOrders, historyOrders, cancelledOrders, refundOrders, markRefundGroupCompleted, getRefundRecords, getPendingRefundAmount, getPendingRefundGroups, getRefundSourceMethod, refundMethodSelections, amountModalOrder, toggleOrderAmountDetails, closeOrderAmountDetails, getAddonPaymentOriginalAmount, getCompletedRefundAmount, getTotalRefundAmount, getOrderNetAmount, hasOrderAmountAnomaly, formatRecordTime, canCompleteOrder, isCancellationReady, areAllItemsReady, cancelSelection, openCancelSelector, adjustCancelQty, confirmItemCancellation, cancelCheckoutOption, getAddonPayments, getItemOptionsText, getBaseOrderAmount, getAddonOrderAmount, getMainOrderItems, toggleAddonItemReady, deleteAddonPaymentItem,
-                dailyRevenue, cashRevenue, linePayRevenue, completedOrdersCount, reportRefundRecords, salesReport, showReport, showStockAlert, stockAlertItems, stockAlertCount, updateStatus, exportCombinedReport, cancelRequestedOrders, approveCancellation, rejectCancellation, archiveOrder,
+                dailyRevenue, cashRevenue, linePayRevenue, completedOrdersCount, reportRefundRecords, salesReport, showReport, updateStatus, exportCombinedReport, cancelRequestedOrders, approveCancellation, rejectCancellation, archiveOrder,
                 shopIsOpen, toggleShopStatus, deleteOrder, deleteHistoryOrder, deleteOrderItem, toggleItemReady,
                 deleteAllOrdersByDate, currentTab, frontTab, isDesktop, menuSettings, 
                 brandSettings, themePreview,
