@@ -171,9 +171,24 @@
                                     <div class="flex items-center gap-2">
                                         <span class="text-sm font-bold text-stone-700">${{ (Number(item.price) * Number(item.qty || 0)).toLocaleString('zh-TW') }}</span>
                                         <span class="text-sm font-bold text-stone-500">x{{ item.qty }}</span>
-                                        <button @click.stop.prevent="deleteOrderItem(order, idx)" class="text-stone-300 hover:text-red-400 p-2 -mr-2 active:scale-90 touch-manipulation">
+                                        <button type="button" @click.stop="openCancelSelector(order, 'main', idx)" class="text-stone-300 hover:text-red-400 p-2 -mr-2 active:scale-90 touch-manipulation">
                                             <span class="material-icons-round text-sm pointer-events-none">close</span>
                                         </button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div v-if="cancelSelection[order.key] && cancelSelection[order.key].source === 'main'" class="mt-2 p-2 rounded-lg bg-orange-50 border border-orange-200" @click.stop>
+                                <p class="text-xs font-bold text-orange-800 mb-2">取消 {{ cancelSelection[order.key].itemName }} 的份數</p>
+                                <div class="flex items-center justify-between gap-2">
+                                    <div class="flex items-center gap-3">
+                                        <button type="button" @click="adjustCancelQty(order,-1)" class="w-8 h-8 rounded-full bg-white border font-bold">−</button>
+                                        <b class="text-lg">{{ cancelSelection[order.key].qty }}</b>
+                                        <button type="button" @click="adjustCancelQty(order,1)" class="w-8 h-8 rounded-full bg-white border font-bold">＋</button>
+                                        <span class="text-xs text-stone-500">／ {{ cancelSelection[order.key].max }} 份</span>
+                                    </div>
+                                    <div class="flex gap-1">
+                                        <button type="button" @click="cancelSelection[order.key]=null" class="px-2 py-1.5 text-xs rounded-md bg-white border">取消</button>
+                                        <button type="button" @click="confirmItemCancellation(order)" class="px-3 py-1.5 text-xs rounded-md bg-red-600 text-white font-bold">確認取消</button>
                                     </div>
                                 </div>
                             </div>
@@ -2565,9 +2580,21 @@ const removeMenuItem = (item) => {
                 && getPendingRefundGroups(order).length === 0
                 && countRemainingOrderItems(order) === 0;
             const openCancelSelector = (order, source, index, addonKey = null) => {
+                if (!order?.key) {
+                    alert('無法識別這筆訂單，請重新整理後再試。');
+                    return;
+                }
                 const item = source === 'addon' ? order?.addonPayments?.[addonKey]?.items?.[index] : order?.items?.[index];
-                if (!item) return;
-                cancelSelection.value = { ...cancelSelection.value, [order.key]: { source, index, addonKey, itemUid: item.uid || null, itemName: item.name || '', itemPrice: Number(item.price) || 0, qty: 1, max: Number(item.qty) || 1, reason: '' } };
+                if (!item) {
+                    alert('找不到要取消的餐點，訂單資料可能已更新，請重新整理後再試。');
+                    return;
+                }
+                const maxQty = Number(item.qty) || 0;
+                if (maxQty < 1) {
+                    alert('這筆餐點的份數資料異常，暫時無法取消。');
+                    return;
+                }
+                cancelSelection.value = { ...cancelSelection.value, [order.key]: { source, index, addonKey, itemUid: item.uid || null, itemName: item.name || '', itemPrice: Number(item.price) || 0, qty: 1, max: maxQty, reason: '' } };
             };
             const adjustCancelQty = (order, delta) => {
                 const selection = cancelSelection.value[order.key];
@@ -2976,6 +3003,18 @@ ${itemSummary || '取消品項'}
                     if (!result.committed) {
                         alert('退款資料已被其他操作更新，請重新整理後確認退款狀態。');
                         return;
+                    }
+                    const completedOrder = result.snapshot?.val();
+                    if (completedOrder?.status === 'cancelled' && completedOrder.fullyRefundedAt) {
+                        try {
+                            const callingSnap = await get(dbRef(db, 'currentCallingNumber'));
+                            if (String(callingSnap.val()) === String(completedOrder.number)) {
+                                await set(dbRef(db, 'currentCallingNumber'), null);
+                            }
+                        } catch (callingError) {
+                            console.error('全額退款已完成，但清除對應叫號失敗：', callingError);
+                            alert('退款已完成，但叫號清除失敗，請稍後確認目前叫號。');
+                        }
                     }
                     delete refundMethodSelections.value[`${order.key}:${sourceMethod}`];
                 } catch (error) { alert('更新退款狀態失敗：' + (error?.message || error)); }
