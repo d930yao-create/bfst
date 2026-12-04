@@ -171,7 +171,7 @@
                                     <div class="flex items-center gap-2">
                                         <span class="text-sm font-bold text-stone-700">${{ (Number(item.price) * Number(item.qty || 0)).toLocaleString('zh-TW') }}</span>
                                         <span class="text-sm font-bold text-stone-500">x{{ item.qty }}</span>
-                                        <button @click.stop.prevent="deleteOrderItem(order, idx)" class="text-stone-300 hover:text-red-400 p-2 -mr-2 active:scale-90 touch-manipulation">
+                                        <button type="button" @click.stop="openCancelSelector(order, 'main', idx)" class="text-stone-300 hover:text-red-400 p-2 -mr-2 active:scale-90 touch-manipulation">
                                             <span class="material-icons-round text-sm pointer-events-none">close</span>
                                         </button>
                                     </div>
@@ -2580,9 +2580,21 @@ const removeMenuItem = (item) => {
                 && getPendingRefundGroups(order).length === 0
                 && countRemainingOrderItems(order) === 0;
             const openCancelSelector = (order, source, index, addonKey = null) => {
+                if (!order?.key) {
+                    alert('無法識別這筆訂單，請重新整理後再試。');
+                    return;
+                }
                 const item = source === 'addon' ? order?.addonPayments?.[addonKey]?.items?.[index] : order?.items?.[index];
-                if (!item) return;
-                cancelSelection.value = { ...cancelSelection.value, [order.key]: { source, index, addonKey, itemUid: item.uid || null, itemName: item.name || '', itemPrice: Number(item.price) || 0, qty: 1, max: Number(item.qty) || 1, reason: '' } };
+                if (!item) {
+                    alert('找不到要取消的餐點，訂單資料可能已更新，請重新整理後再試。');
+                    return;
+                }
+                const maxQty = Number(item.qty) || 0;
+                if (maxQty < 1) {
+                    alert('這筆餐點的份數資料異常，暫時無法取消。');
+                    return;
+                }
+                cancelSelection.value = { ...cancelSelection.value, [order.key]: { source, index, addonKey, itemUid: item.uid || null, itemName: item.name || '', itemPrice: Number(item.price) || 0, qty: 1, max: maxQty, reason: '' } };
             };
             const adjustCancelQty = (order, delta) => {
                 const selection = cancelSelection.value[order.key];
