@@ -3193,8 +3193,19 @@ ${itemSummary || '取消品項'}
                 }
 
                 if (paymentOrder.isAddon && newStatus === 'paid') {
-                    const parent = filteredOrders.value.find(o => o.key === paymentOrder.parentKey);
+                    // 不依賴目前畫面篩選後的 filteredOrders；直接讀取最新主訂單，
+                    // 避免切換日期/監聽尚未更新時，第一次結帳找不到主訂單。
+                    const parentKey = paymentOrder.parentKey;
+                    const parentSnap = parentKey ? await get(dbRef(db, `orders/${parentKey}`)) : null;
+                    const parent = parentSnap?.val() ? { ...parentSnap.val(), key: parentKey } : null;
                     if (parent) {
+                        const existingPayment = parent.addonPayments?.[paymentOrder.key];
+                        if (existingPayment) {
+                            // 若前一次請求已成功合併、但前端未收到成功回應，重試只清理加點暫存單，
+                            // 不再累加主訂單金額或重複加入餐點。
+                            await remove(dbRef(db, `orders/${paymentOrder.key}`));
+                            return;
+                        }
                         const mergedItems = [...(parent.items || [])];
                         (paymentOrder.items || []).forEach((item, addonItemIndex) => { mergedItems.push({ ...item, name: item.name + ' [加點]', ready: false, readyQty: 0, addonPaymentKey: paymentOrder.key, addonItemIndex }); });
                         const updates = {};
@@ -3205,8 +3216,10 @@ ${itemSummary || '取消品項'}
                         updates[`orders/${parent.key}/stockDeducted`] = true;
                         if (parent.status === 'done') updates[`orders/${parent.key}/status`] = 'paid';
                         updates[`orders/${paymentOrder.key}`] = null;
+                        // 保留原本 root multi-location update，確保主訂單合併與加點暫存單移除同時成功/失敗。
                         await update(dbRef(db), updates);
                     } else {
+                        // 主訂單確實不存在時，保留原本獨立付款紀錄的降級處理。
                         await update(dbRef(db), {
                             [`orders/${paymentOrder.key}/isAddon`]: null,
                             [`orders/${paymentOrder.key}/status`]: 'paid',
