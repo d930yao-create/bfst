@@ -13,7 +13,7 @@
         window.MARKET_CONFIG = {
             shopName: "", 
             firebase: {
-                apiKey: "AIzaSyArpVaJZDIM0FTt3PGiHrWFbW6wml3z8fU",
+                apiKey: "AIzaSyArpVaJZDIM0FTt3PGiHrPHbW6wml3z8fU",
                 authDomain: "yk9mostest-88143.firebaseapp.com",
                 databaseURL: "https://yk9mostest-88143-default-rtdb.firebaseio.com",
                 projectId: "yk9mostest-88143",
@@ -88,7 +88,7 @@
             <input type="text" v-model="loginUser" placeholder="登入帳號" class="w-full bg-stone-50 border border-stone-200 rounded-lg p-3 mb-3 text-center outline-none focus:border-primary">
             <input type="password" v-model="loginPass" placeholder="登入密碼" @keyup.enter="checkLogin" class="w-full bg-stone-50 border border-stone-200 rounded-lg p-3 mb-6 text-center outline-none focus:border-primary">
             <button @click="checkLogin" class="w-full bg-stone-800 text-white font-bold py-3 rounded-lg hover:bg-black transition-colors">登入</button>
-            <p v-if="loginError" class="text-red-500 text-xs mt-4">帳號或密碼錯誤，請重新輸入</p>
+            <p v-if="loginError" class="text-red-500 text-xs mt-4 break-words">{{ loginError }}</p>
         </main>
     </div>
 
@@ -1347,7 +1347,7 @@ const moveCategoryDown = (idx) => {
             const isLoggedIn = ref(false);
             const loginUser = ref('');
             const loginPass = ref('');
-            const loginError = ref(false);
+            const loginError = ref('');
             
             const allOrders = ref([]);
             const filteredOrders = ref([]);
@@ -1516,9 +1516,19 @@ const moveCategoryDown = (idx) => {
                 });
             });
 
-            const checkLogin = () => { 
+            const checkLogin = async () => {
+                loginError.value = '';
                 const email = loginUser.value.trim();
-                signInWithEmailAndPassword(auth, email, loginPass.value).then(() => loginError.value = false).catch(() => loginError.value = true);
+                if (!email || !loginPass.value) {
+                    loginError.value = '請輸入完整電子郵件及密碼。';
+                    return;
+                }
+                try {
+                    await signInWithEmailAndPassword(auth, email, loginPass.value);
+                } catch (error) {
+                    console.error('Firebase 後台登入失敗：', error);
+                    loginError.value = `登入失敗（${error.code || 'unknown'}）：${error.message || '請檢查 Firebase Authentication 設定'}`;
+                }
             };
             const logout = () => signOut(auth);
             watch(selectedDate, () => filterOrdersByDate());
