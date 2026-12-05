@@ -1517,9 +1517,8 @@ const moveCategoryDown = (idx) => {
             });
 
             const checkLogin = () => { 
-                let fakeEmail = loginUser.value.trim();
-                if (!fakeEmail.includes('@')) fakeEmail += '@market.app';
-                signInWithEmailAndPassword(auth, fakeEmail, loginPass.value).then(() => loginError.value = false).catch(() => loginError.value = true);
+                const email = loginUser.value.trim();
+                signInWithEmailAndPassword(auth, email, loginPass.value).then(() => loginError.value = false).catch(() => loginError.value = true);
             };
             const logout = () => signOut(auth);
             watch(selectedDate, () => filterOrdersByDate());
