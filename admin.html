@@ -251,6 +251,7 @@
                                 <div class="flex items-center gap-1.5 flex-shrink-0">
                                     <span class="text-[10px] px-2 py-1 rounded-full font-bold" :class="order.paymentMethod === 'LINE Pay' ? 'bg-emerald-50 text-emerald-700' : 'bg-stone-100 text-stone-600'">{{ order.paymentMethod || '現金' }}</span>
                                     <span v-if="order.status === 'cancel_requested'" class="text-[10px] px-2 py-1 rounded-full font-bold bg-amber-100 text-amber-800">取消申請中</span>
+                                    <span v-else-if="isCancellationReady(order)" class="text-[10px] px-2 py-1 rounded-full font-bold bg-emerald-100 text-emerald-700">退款完成・待結束</span>
                                     <span v-else class="text-[10px] px-2 py-1 rounded-full font-bold bg-orange-100 text-orange-700">製作中</span>
                                     <button @click.stop="toggleOrderAmountDetails(order)" class="relative w-8 h-8 inline-flex items-center justify-center rounded-full border border-stone-200 bg-white text-stone-600 shadow-sm hover:bg-stone-50" :class="hasOrderAmountAnomaly(order) ? 'bg-red-900 border-red-800 text-yellow-300' : ''" title="查看金額明細" aria-label="查看金額明細"><span class="material-icons-round text-base">receipt_long</span><span v-if="hasOrderAmountAnomaly(order)" class="absolute -mt-5 ml-5 w-2 h-2 rounded-full bg-yellow-300 border border-red-900"></span></button>
                                 </div>
@@ -343,7 +344,7 @@
                                     :disabled="!canCompleteOrder(order)"
                                     :class="!canCompleteOrder(order) ? 'opacity-40 cursor-not-allowed' : ''">
                                     <span class="material-icons-round text-base">{{ isCancellationReady(order) ? 'check_circle' : 'campaign' }}</span>
-                                    {{ getPendingRefundGroups(order).length > 0 ? '退款尚未完成，暫不可結案' : (isCancellationReady(order) ? '確認取消' : (order.status === 'cancel_requested' ? '請先處理取消申請' : '叫號並結案・整筆出餐')) }}
+                                    {{ getPendingRefundGroups(order).length > 0 ? '退款尚未完成，暫不可結案' : (isCancellationReady(order) ? '結束' : (order.status === 'cancel_requested' ? '請先處理取消申請' : '叫號並結案・整筆出餐')) }}
                                 </button>
                             </div>
                         </div>
@@ -3073,14 +3074,15 @@ ${itemSummary || '取消品項'}
                             current.cancelAllRequested = false;
                         }
                         const stillPending = records.some(record => record.status !== 'completed');
-                        // 整筆取消已清空品項；退款紀錄全部完成即結案，不再用舊版金額欄位反推，避免加點金額被重複計入。
+                        // 整筆取消已清空品項且退款全部完成時，先保留在製作中區域；
+                        // 店員按下「結束」後，才由 updateStatus 將訂單移至取消紀錄。
                         if (remainingCount === 0 && current.cancelAllRequested === true && !stillPending) {
                             if (current.status === 'done' || current.status === 'archived') {
                                 current.servedStatusBeforeCancellation = current.status;
                                 current.wasServedBeforeCancellation = true;
                             }
-                            current.status = 'cancelled';
-                            current.cancelledAt = completedAt;
+                            current.status = 'paid';
+                            current.refundCompletedAwaitingCloseAt = completedAt;
                             current.fullyRefundedAt = completedAt;
                         }
                         return current;
@@ -3136,11 +3138,12 @@ ${itemSummary || '取消品項'}
                     if (freshOrder.cancelAllRequested !== true || countRemainingOrderItems(freshOrder) !== 0) {
                         alert('這筆訂單尚未完成整筆取消流程，無法確認取消。'); return;
                     }
-                    if (!confirm(`確認取消訂單 #${freshOrder.number}？此操作不會叫號，顧客端將顯示訂單已取消。`)) return;
+                    if (!confirm(`確認結束訂單 #${freshOrder.number}？訂單將移至取消紀錄，退款與交易明細會完整保留。`)) return;
                     const cancelLock = await runTransaction(dbRef(db, `orders/${order.key}`), current => {
                         if (!current || current.status !== 'paid' || current.cancelAllRequested !== true) return;
                         if (getPendingRefundGroups(current).length > 0 || countRemainingOrderItems(current) !== 0) return;
-                        return { ...current, status: 'cancelled', cancelledAt: Date.now(), cancellationCompletedAt: Date.now() };
+                        const completedAt = Date.now();
+                        return { ...current, status: 'cancelled', cancelledAt: completedAt, cancellationCompletedAt: completedAt };
                     });
                     if (!cancelLock.committed) { alert('訂單資料已更新，請重新確認取消狀態。'); return; }
                     const callingSnap = await get(dbRef(db, 'currentCallingNumber'));
@@ -3183,7 +3186,7 @@ ${itemSummary || '取消品項'}
                                 const shortages = await getOrderStockShortages(paymentOrder);
                                 if (shortages.length) shortageText = '\n' + shortages.map(item => `・${item.name}：訂購 ${item.qty} 份，目前庫存 ${item.stock} 份`).join('\n');
                             } catch (stockReadError) { console.warn('讀取庫存不足明細失敗：', stockReadError); }
-                            alert('庫存不足，無法完成結帳。請先告知顧客並使用原本的單項取消功能調整份數。' + shortageText); return;
+                            alert('庫存不足，無法完成結帳。請先告知顧客取消或調整份數。' + shortageText); return;
                         }
                         stockWasDeducted = true;
                     } catch (error) {
