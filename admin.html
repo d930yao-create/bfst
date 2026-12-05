@@ -221,14 +221,6 @@
                 </header>
                 
                 <div class="flex-1 overflow-y-auto p-2 space-y-2">
-                    <div v-if="readyToPickupOrders.length" class="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 p-2">
-                        <div class="px-1 pb-2 text-xs font-bold text-emerald-800">可取餐・待確認 {{ readyToPickupOrders.length }} 筆</div>
-                        <article v-for="order in readyToPickupOrders" :key="'ready-'+order.key" class="bg-white rounded-lg border border-emerald-100 p-3 mb-2 last:mb-0">
-                            <div class="flex justify-between items-center"><b class="text-lg text-stone-800">#{{ order.number }}</b><span class="text-[10px] font-bold text-emerald-700">可取餐</span></div>
-                            <p class="text-[11px] text-stone-400 mt-1">{{ order.timeString }}</p>
-                            <button @click="archiveOrder(order)" class="w-full min-h-[44px] mt-2 rounded-lg bg-emerald-600 text-white text-sm font-bold touch-manipulation">確認已取餐</button>
-                        </article>
-                    </div>
                     <article v-for="order in processingOrders" :key="order.key" class="p-2.5 border border-red-100 bg-red-50/20 rounded-lg shadow-sm relative">
                         
                         <button @click.stop.prevent="deleteOrder(order)" class="absolute -top-2 -left-2 bg-red-500 text-white w-8 h-8 rounded-full flex items-center justify-center shadow-lg z-[40] active:scale-90 touch-manipulation">
@@ -350,7 +342,6 @@
                                 <p v-if="getPendingRefundAmount(order) > 0" class="text-xs font-bold text-orange-700 text-right">尚有 ${{ getPendingRefundAmount(order).toLocaleString('zh-TW') }} 待退款</p>
                             </div>
                             <div class="mt-2 pt-2 border-t border-red-100 flex gap-2" @click.stop>
-                                <button @click.stop.prevent="deleteOrder(order)" class="flex-1 min-h-[42px] rounded-lg bg-white border border-red-200 text-red-600 text-xs font-bold touch-manipulation">整筆取消訂單</button>
                                 <button v-if="isToday"
                                     @click.stop.prevent="updateStatus(order, 'done')"
                                     class="flex-1 min-h-[44px] rounded-lg bg-primary text-white text-sm font-bold shadow-sm hover:brightness-95 active:scale-[0.99] transition-all flex items-center justify-center gap-2"
@@ -2494,12 +2485,9 @@ ${itemSummary || '取消品項'}
                         current.refundDue = pending;
                         current.refundStatus = pending > 0 ? 'pending' : 'completed';
                         current.lastRefundCompletedAt = completedAt;
-                        const remainingCount = countRemainingOrderItems(current);
-                        if (current.cancelAllRequested === true && pending === 0 && remainingCount === 0) {
+                        if (current.cancelAllRequested === true && pending === 0) {
                             current.status = 'cancelled';
                             current.cancelledAt = completedAt;
-                        } else if (remainingCount > 0 && current.cancelAllRequested === true) {
-                            current.cancelAllRequested = false;
                         }
                         return current;
                     });
@@ -2591,6 +2579,35 @@ ${itemSummary || '取消品項'}
 
             const hasStockBeenDeducted = (order) => order.stockDeducted === true || (order.stockDeducted === undefined && ['paid', 'cancel_requested', 'done'].includes(order.status));
 
+            const buildFullCancellationRefundRecords = (order) => {
+                const createdAt = Date.now();
+                const records = [];
+                const mainAmount = Math.max(0, Number(getBaseOrderAmount(order)) || 0);
+                const mainItems = (order.items || [])
+                    .filter(item => !String(item.name || '').includes(' [加點]'))
+                    .map(item => ({ name: item.name, qty: Number(item.qty) || 0, unitPrice: Number(item.price) || 0 }));
+                if (mainAmount > 0) {
+                    records.push({
+                        id: `rf_${createdAt}_main`, items: mainItems, amount: mainAmount,
+                        status: 'pending', method: order.paymentMethod || '現金',
+                        sourcePaymentMethod: order.paymentMethod === 'LINE Pay' ? 'LINE Pay' : '現金',
+                        createdAt, fullCancellation: true
+                    });
+                }
+                Object.entries(order.addonPayments || {}).forEach(([addonKey, payment], index) => {
+                    const amount = Math.max(0, Number(payment?.amount) || 0);
+                    if (amount <= 0) return;
+                    records.push({
+                        id: `rf_${createdAt}_addon_${index}`, addonPaymentKey: addonKey,
+                        items: (payment.items || []).map(item => ({ name: item.name, qty: Number(item.qty) || 0, unitPrice: Number(item.price) || 0 })),
+                        amount, status: 'pending', method: payment.paymentMethod || '現金',
+                        sourcePaymentMethod: payment.paymentMethod === 'LINE Pay' ? 'LINE Pay' : '現金',
+                        createdAt, fullCancellation: true
+                    });
+                });
+                return records;
+            };
+
             const approveCancellation = async (order) => {
                 if (order.status !== 'cancel_requested') return;
                 const shouldRestoreStock = hasStockBeenDeducted(order) && !order.stockRestored;
@@ -2598,7 +2615,7 @@ ${itemSummary || '取消品項'}
                 if (!confirm(`確認整筆取消訂單 #${order.number}？${shouldRestoreStock ? '\n已扣庫存將一併回補。' : ''}\n待退款金額：$${amount.toLocaleString('zh-TW')}`)) return;
                 try {
                     if (shouldRestoreStock) { const ok = await adjustOrderStock(order, 1); if (!ok) { alert('庫存回補未完成，請稍後重試。'); return; } }
-                    const records = amount > 0 ? [{ id: `rf_${Date.now()}_all`, items: [...(order.items || []).filter(i => !String(i.name||'').includes(' [加點]')), ...Object.values(order.addonPayments || {}).flatMap(p => p.items || [])].map(i => ({ name:i.name, qty:Number(i.qty)||0, unitPrice:Number(i.price)||0 })), amount, status:'pending', method:'現金', createdAt:Date.now(), fullCancellation:true }] : [];
+                    const records = buildFullCancellationRefundRecords(order);
                     await update(dbRef(db), {
                         [`orders/${order.key}/status`]: 'paid', [`orders/${order.key}/cancelAllRequested`]: true,
                         [`orders/${order.key}/cancelledBy`]: 'staff', [`orders/${order.key}/stockRestored`]: shouldRestoreStock,
@@ -2641,7 +2658,7 @@ const deleteOrder = async (order) => {
         if (!confirm(`確認整筆取消訂單 #${order.number}？${shouldRestoreStock ? '\n已扣庫存將回補。' : ''}\n待退款金額：$${amount.toLocaleString('zh-TW')}`)) return;
         try {
             if (shouldRestoreStock) { const ok = await adjustOrderStock(order, 1); if (!ok) { alert('庫存回補失敗，訂單尚未取消。'); return; } }
-            const records = amount > 0 ? [{ id:`rf_${Date.now()}_all`, items:[...(order.items||[]).filter(i=>!String(i.name||'').includes(' [加點]')),...Object.values(order.addonPayments||{}).flatMap(p=>p.items||[])].map(i=>({name:i.name,qty:Number(i.qty)||0,unitPrice:Number(i.price)||0})), amount, status:'pending', method:'現金', createdAt:Date.now(), fullCancellation:true }] : [];
+            const records = buildFullCancellationRefundRecords(order);
             await update(dbRef(db), {
                 [`orders/${order.key}/status`]: amount > 0 ? 'paid' : 'cancelled',
                 [`orders/${order.key}/cancelAllRequested`]: true,
