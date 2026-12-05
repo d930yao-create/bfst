@@ -1700,7 +1700,6 @@ const saveFrontEndSettings = async () => {
         await update(rawDbRef(db), updates);
         shopName.value = cleanShopName;
         alert('前台設定已同步更新！');
-        currentTab.value = 'pending';
     } catch (error) {
         console.error('同步前台設定失敗', error);
         alert('同步失敗：' + (error?.message || '請檢查網路連線與 Firebase 權限'));
