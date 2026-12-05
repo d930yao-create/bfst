@@ -3,21 +3,21 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>點餐</title>
+    <title>未命名商店｜點餐</title>
     
     <script>
         // 將金鑰集中在頂部管理
         window.MARKET_CONFIG = {
             shopName: "", 
             firebase: {
-              apiKey: "AIzaSyArpVaJZDIM0FTt3PGiHrPHbW6wml3z8fU",
-              authDomain: "yk9mostest-88143.firebaseapp.com",
-              databaseURL: "https://yk9mostest-88143-default-rtdb.firebaseio.com",
-              projectId: "yk9mostest-88143",
-              storageBucket: "yk9mostest-88143.firebasestorage.app",
-              messagingSenderId: "300771393235",
-              appId: "1:300771393235:web:2236693143f82ac67e9e26",
-              measurementId: "G-70W3RYSXLB"
+                apiKey: "AIzaSyArpVaJZDIM0FTt3PGiHrWFbW6wml3z8fU",
+                authDomain: "yk9mostest-88143.firebaseapp.com",
+                databaseURL: "https://yk9mostest-88143-default-rtdb.firebaseio.com",
+                projectId: "yk9mostest-88143",
+                storageBucket: "yk9mostest-88143.firebasestorage.app",
+                messagingSenderId: "300771393235",
+                appId: "1:300771393235:web:2236693143f82ac67e9e26",
+                measurementId: "G-70W3RYSXLB"
             }
         };
     </script>
@@ -28,19 +28,25 @@
     
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700&family=Noto+Sans+TC:wght@400;500;700&display=swap');
-        :root { --brand-primary: #9E5A5A; --brand-primary-dark: #754040; --brand-primary-soft: #F1E1E1; --brand-page-bg: #FDFBF7; }
-        body { font-family: 'Noto Sans TC', sans-serif; background-color: var(--brand-page-bg); font-weight: 500; }
+        :root {
+            --color-primary: #9E5A5A;
+            --color-primary-dark: #7f4141;
+            --color-primary-light: #d5aaaa;
+            --color-primary-soft: #f5eaea;
+            --color-accent: #a66d4d;
+            --color-primary-contrast: #ffffff;
+        }
+        body { font-family: 'Noto Sans TC', sans-serif; background-color: #FDFBF7; font-weight: 500; }
         .serif { font-family: 'Noto Serif TC', serif; }
-        .text-brick { color: var(--brand-primary-dark) !important; }
-        .bg-brick { background-color: var(--brand-primary-dark) !important; }
-        .border-brick { border-color: var(--brand-primary) !important; }
-        .progress-step-active { background-color: var(--brand-primary-dark) !important; color: #fff; }
-        .progress-step-done { background-color: var(--brand-primary-soft) !important; color: var(--brand-primary-dark) !important; }
-        #app .bg-\[\#FDFBF7\] { background-color: var(--brand-page-bg) !important; }
-        .status-paid { background-color: #FDE68A; color: #92400E; }
-        .status-done { background-color: #F2E6D5; color: #8B6245; }
-        .progress-step-active { background-color: #9E5A5A; color: #fff; }
-        .progress-step-done { background-color: #F2E6D5; color: #8B6245; }
+        .text-brick { color: var(--color-primary); }
+        .bg-brick { background-color: var(--color-primary); }
+        .status-paid { background-color: var(--color-primary-light); color: var(--color-primary-contrast); }
+        .status-done { background-color: var(--color-primary-soft); color: var(--color-primary-dark); }
+        .progress-step-active { background-color: var(--color-primary); color: #fff; }
+        .progress-step-done { background-color: var(--color-primary-soft); color: var(--color-primary-dark); }
+        .bg-theme-soft { background-color: var(--color-primary-soft); }
+        .text-theme-dark { color: var(--color-primary-dark); }
+        .border-theme-soft { border-color: var(--color-primary-light); }
         [v-cloak] { display: none !important; }
         ::-webkit-scrollbar { width: 4px; }
         ::-webkit-scrollbar-thumb { background: #E5E7EB; border-radius: 4px; }
@@ -59,7 +65,6 @@
     </div>
     
     <audio id="pickupSound" src="https://www.soundjay.com/buttons/sounds/beep-07.mp3" preload="auto"></audio>
-    <div v-if="orderRestoreError" class="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-800 z-30">{{ orderRestoreError }}</div>
 
     <div v-if="!hasEnteredShop" class="flex-1 w-full bg-[#FDFBF7] overflow-y-auto">
         <div class="min-h-full flex flex-col items-center py-10 px-4">
@@ -74,7 +79,7 @@
                 <p v-if="brandInfo.slogan" class="text-xs text-brick tracking-[0.2em] font-bold animate-[fadeIn_0.5s_ease-out] uppercase">{{ brandInfo.slogan }}</p>
                 
                 <div class="flex items-center justify-center gap-3 mt-4 mb-6 animate-[fadeIn_0.5s_ease-out]">
-                    <span v-if="shopIsOpen" class="bg-[#F2E6D5] text-[#8B6245] px-4 h-10 flex items-center justify-center rounded-full text-sm font-bold border border-[#D8B99A] shadow-sm">● 營業中</span>
+                    <span v-if="shopIsOpen" class="status-done px-4 h-10 flex items-center justify-center rounded-full text-sm font-bold border border-[#D8B99A] shadow-sm">● 營業中</span>
                     <span v-else class="bg-stone-200 text-stone-500 px-4 h-10 flex items-center justify-center rounded-full text-sm font-bold border border-stone-300 shadow-sm">● 休息中</span>                
 
                     <a v-if="brandInfo.ig" :href="brandInfo.ig" target="_blank" class="px-5 h-10 bg-stone-100 border border-stone-200 rounded-full flex items-center justify-center text-stone-500 hover:text-stone-800 transition-colors shadow-sm active:scale-95">
@@ -231,11 +236,13 @@
                     </div>
                     <div class="text-right flex flex-col items-end gap-1.5">
                         <span v-if="trackedNumber" class="px-4 py-2 rounded-full text-sm font-bold shadow-sm" :class="isTrackedNumberCalled ? 'status-done animate-pulse' : 'bg-gray-200 text-gray-600'">{{ isTrackedNumberCalled ? '可取餐' : '等待叫號' }}</span>
+
+                        
                     </div>
                 </div>
 
                 <div v-if="myOrder" class="mb-5 rounded-2xl border border-stone-100 bg-white p-4 shadow-sm">
-                    <div class="rounded-xl p-4 text-left mb-4" :class="getStatusPanelClass(myOrder.status)">
+                    <div class="rounded-xl p-4 text-center mb-4" :class="getStatusPanelClass(myOrder.status)">
                         <span class="material-icons-round text-3xl mb-1">{{ getStatusIcon(myOrder.status) }}</span>
                         <p class="text-xl font-bold">{{ getStatusText(myOrder.status) }}</p>
                         <p class="text-xs mt-1 opacity-80">{{ getStatusDescription(myOrder.status) }}</p>
@@ -262,11 +269,11 @@
                     <p class="text-sm text-orange-600 mb-3 relative z-10">請至櫃檯支付加點金額 <span class="font-bold text-brick text-base">${{ myAddonOrder.total }}</span></p>
                     <button @click="cancelAddon" class="px-4 py-2 bg-white text-orange-500 rounded-lg text-xs font-bold shadow-sm border border-orange-100 active:scale-95 transition-transform relative z-10">取消加點</button>
                 </div>
-                <div v-if="myOrder?.status === 'pending'" class="text-left p-5 bg-stone-100 rounded-xl text-stone-500 text-sm mb-6">
+                <div v-if="myOrder?.status === 'pending'" class="text-center p-5 bg-stone-100 rounded-xl text-stone-500 text-sm mb-6">
                     請至攤位現場付款，店員確認收款後就會開始製作 ♡<br>
                     <button @click="cancelOrder" class="mt-3 px-4 py-2 text-xs text-stone-500 border border-stone-300 rounded-full bg-white">直接取消訂單</button>
                 </div>
-                <div v-if="myOrder?.status === 'paid'" class="text-left p-4 bg-amber-50 rounded-xl border border-amber-100 text-amber-800 text-sm mb-6">
+                <div v-if="myOrder?.status === 'paid'" class="text-center p-4 bg-amber-50 rounded-xl border border-amber-100 text-amber-800 text-sm mb-6">
                     已完成付款，餐點正在製作中。若需要調整，請選擇下方操作。
                     <div class="flex justify-center mt-3">
                         <button @click="requestCancellation" class="px-4 py-2 text-xs font-bold text-amber-800 border border-amber-300 rounded-full bg-white">取消訂單 / 餐點</button>
@@ -277,11 +284,11 @@
                         <span class="material-icons-round text-base">add_circle_outline</span> 我想加點
                     </button>
                 </div>
-                <div v-if="trackedNumber && !isTrackedNumberCalled" class="text-left p-6 bg-stone-50 rounded-xl text-stone-500 text-sm mb-6 border border-stone-100">
+                <div v-if="trackedNumber && !isTrackedNumberCalled" class="text-center p-6 bg-stone-50 rounded-xl text-stone-500 text-sm mb-6 border border-stone-100">
                     <p class="font-bold mb-1">🔍 正在追蹤叫號機...</p>
                     <p class="opacity-70">餐點完成時會自動跳出通知</p>
                 </div>
-                <p v-if="myOrder?.status === 'done' || isTrackedNumberCalled" class="text-left text-xl font-bold text-[#A87550] mb-6 animate-pulse">🎉 餐點好囉！請取餐</p>
+                <p v-if="myOrder?.status === 'done' || isTrackedNumberCalled" class="text-center text-xl font-bold text-[#A87550] mb-6 animate-pulse">🎉 餐點好囉！請取餐</p>
 
                 <div v-if="(!isTrackedNumberCalled && myOrder?.status !== 'done')" class="bg-orange-50/50 border border-orange-100 p-4 rounded-xl flex items-start gap-3 mb-6">
                     <span class="material-icons-round text-orange-400 text-xl mt-0.5">screen_lock_portrait</span>
@@ -297,7 +304,7 @@
                         <span class="material-icons-round text-stone-300 text-lg transform transition-transform" :class="showDetails ? 'rotate-180' : ''">expand_more</span>
                     </div>
                     <div v-if="showDetails" class="space-y-4 border-t border-stone-200/60 pt-4 mt-2">
-                        <div v-for="(item, index) in myOrder.items.filter(item => !String(item.name || '').includes(' [加點]'))" :key="index" class="flex justify-between text-base text-stone-600">
+                        <div v-for="(item, index) in myOrder.items" :key="index" class="flex justify-between text-base text-stone-600">
                             <div class="flex flex-col">
                                 <span class="font-bold">{{ item.name }} <span class="font-normal text-stone-400 text-sm">x{{ item.qty }}</span></span>
                                 <span v-if="item.options && item.options.length > 0" class="text-xs text-brick mt-1 font-bold">加購: {{ item.options.join(', ') }}</span>
@@ -308,33 +315,6 @@
                             <div v-for="(opt, idx) in myOrder.checkoutOptions" :key="'co'+idx" class="flex justify-between text-sm text-stone-500">
                                 <span>{{ opt.name }}</span>
                                 <span v-if="opt.price > 0">+${{ opt.price }}</span>
-                            </div>
-                        </div>
-                        <div v-for="(addon, addonKey) in (myOrder.addonPayments || {})" :key="'detail-addon-' + addonKey" class="pt-3 border-t border-stone-200/60 space-y-2">
-                            <p class="text-xs font-bold text-brick">加點餐點</p>
-                            <div v-for="(item, itemIndex) in (addon.items || [])" :key="'addon-item-' + itemIndex" class="flex justify-between text-sm text-stone-600">
-                                <span>{{ item.name }} <span class="text-stone-400">x{{ item.qty }}</span></span>
-                                <span class="font-bold">${{ (Number(item.price) || 0) * (Number(item.qty) || 0) }}</span>
-                            </div>
-                            <div v-if="addon.checkoutOptions && addon.checkoutOptions.length" class="space-y-1">
-                                <div v-for="(opt, optIndex) in addon.checkoutOptions" :key="'addon-co-' + optIndex" class="flex justify-between text-xs text-stone-500">
-                                    <span>{{ opt.name }}</span>
-                                    <span v-if="Number(opt.price) > 0">+${{ opt.price }}</span>
-                                </div>
-                            </div>
-                        </div>
-                        <div v-if="myAddonOrder && myAddonOrder.status === 'pending'" class="pt-3 border-t border-stone-200/60 space-y-2">
-                            <p class="text-xs font-bold text-brick">加點待付款</p>
-                            <div v-for="(item, itemIndex) in (myAddonOrder.items || [])" :key="'pending-addon-item-' + itemIndex" class="flex justify-between text-sm text-stone-600">
-                                <span>{{ item.name }} <span class="text-stone-400">x{{ item.qty }}</span></span>
-                                <span class="font-bold">${{ (Number(item.price) || 0) * (Number(item.qty) || 0) }}</span>
-                            </div>
-                            <div v-for="(opt, optIndex) in (myAddonOrder.checkoutOptions || [])" :key="'pending-addon-co-' + optIndex" class="flex justify-between text-xs text-stone-500">
-                                <span>{{ opt.name }}</span>
-                                <span v-if="Number(opt.price) > 0">+${{ opt.price }}</span>
-                            </div>
-                            <div class="flex justify-between text-sm font-bold text-stone-700 pt-1">
-                                <span>加點小計</span><span>${{ Number(myAddonOrder.total || 0) }}</span>
                             </div>
                         </div>
                         <div class="flex justify-between text-xl font-bold text-stone-800 pt-3 border-t border-stone-200">
@@ -393,15 +373,15 @@
 
     <div v-if="showPickupModal" class="fixed inset-0 bg-black/80 z-[60] flex items-center justify-center p-6 backdrop-blur-sm animate-[fadeIn_0.3s_ease-out]">
         <div class="bg-white w-full max-w-sm rounded-2xl p-8 pt-12 text-center relative shadow-2xl border-4 border-[#D8B99A]">
-            <button @click="closePickupModal" aria-label="確認取餐並關閉" class="absolute top-2 right-2 w-10 h-10 rounded-full bg-stone-100 text-stone-500 flex items-center justify-center active:scale-95"><span class="material-icons-round text-2xl">close</span></button>
-            <div class="w-20 h-20 bg-[#F2E6D5] rounded-full flex items-center justify-center mx-auto mb-4 animate-[bounce_1s_infinite]">
+            <button @click="closePickupModal" aria-label="關閉取餐提醒" class="absolute top-2 right-2 w-10 h-10 rounded-full bg-stone-100 text-stone-500 flex items-center justify-center active:scale-95"><span class="material-icons-round text-2xl">close</span></button>
+            <div class="w-20 h-20 bg-theme-soft rounded-full flex items-center justify-center mx-auto mb-4 animate-[bounce_1s_infinite]">
                 <span class="material-icons-round text-5xl text-[#A87550]">restaurant</span>
             </div>
             <h2 class="text-2xl font-bold text-stone-800 mb-2">餐點好囉！</h2>
             <p class="text-stone-500 mb-6 text-lg">呼叫號碼</p>
             <div class="text-8xl font-bold text-brick serif mb-8">#{{ myOrder?.number || trackedNumber }}</div>
             <button @click="closePickupModal" class="w-full py-5 bg-stone-800 text-white rounded-xl font-bold text-xl shadow-lg active:scale-95 transition-transform">
-                確認已取餐，謝謝！
+                知道了，關閉提醒
             </button>
         </div>
     </div>
@@ -469,8 +449,8 @@
                 </div>
                 
                 <div v-if="!isAppending" class="mb-2 p-4 bg-stone-50 rounded-xl border border-stone-100">
-                    <label class="block text-sm font-bold text-stone-600 mb-2 text-center">請輸入手機末三碼（用於產生取餐號碼）</label>
-                    <input type="tel" maxlength="5" v-model="phoneSuffix" placeholder="輸入手機末三碼" class="w-full bg-white border border-stone-200 rounded-lg p-3 text-center text-xl font-bold outline-none focus:border-brick tracking-widest text-brick">
+                    <label class="block text-sm font-bold text-stone-600 mb-2 text-center">請輸入手機末三碼 取餐用</label>
+                    <input type="tel" maxlength="5" v-model="phoneSuffix" placeholder="輸入末三碼" class="w-full bg-white border border-stone-200 rounded-lg p-3 text-center text-xl font-bold outline-none focus:border-brick tracking-widest text-brick">
                 </div>
             </div>
 
@@ -489,36 +469,60 @@
 <script type="module">
     import { createApp, ref, computed, onMounted, watch } from 'https://unpkg.com/vue@3/dist/vue.esm-browser.js';
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-    import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
-    import { getDatabase, ref as rawDbRef, push, onValue, serverTimestamp, remove, get, set, query, orderByChild, equalTo, update, runTransaction } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+    import { getDatabase, ref as rawDbRef, push, onValue, serverTimestamp, remove, get, set, query, orderByChild, equalTo, update } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
     
+
+    function applyBrandThemeColor(inputColor) {
+        const hex = /^#[0-9a-fA-F]{6}$/.test(inputColor || '') ? inputColor : '#9E5A5A';
+        const r = parseInt(hex.slice(1, 3), 16) / 255;
+        const g = parseInt(hex.slice(3, 5), 16) / 255;
+        const b = parseInt(hex.slice(5, 7), 16) / 255;
+        const max = Math.max(r, g, b), min = Math.min(r, g, b);
+        let h = 0, s = 0;
+        let l = (max + min) / 2;
+        if (max !== min) {
+            const d = max - min;
+            s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+            switch (max) {
+                case r: h = (g - b) / d + (g < b ? 6 : 0); break;
+                case g: h = (b - r) / d + 2; break;
+                default: h = (r - g) / d + 4;
+            }
+            h /= 6;
+        }
+        const toHex = value => Math.round(Math.max(0, Math.min(1, value)) * 255).toString(16).padStart(2, '0');
+        const hslToHex = (hue, sat, light) => {
+            let rr, gg, bb;
+            if (sat === 0) rr = gg = bb = light;
+            else {
+                const q = light < 0.5 ? light * (1 + sat) : light + sat - light * sat;
+                const p = 2 * light - q;
+                const hueToRgb = t => {
+                    if (t < 0) t += 1;
+                    if (t > 1) t -= 1;
+                    if (t < 1/6) return p + (q-p)*6*t;
+                    if (t < 1/2) return q;
+                    if (t < 2/3) return p + (q-p)*(2/3-t)*6;
+                    return p;
+                };
+                rr = hueToRgb(hue + 1/3); gg = hueToRgb(hue); bb = hueToRgb(hue - 1/3);
+            }
+            return `#${toHex(rr)}${toHex(gg)}${toHex(bb)}`;
+        };
+        const root = document.documentElement;
+        root.style.setProperty('--color-primary', hex);
+        root.style.setProperty('--color-primary-dark', hslToHex(h, s, Math.max(0.16, l - 0.13)));
+        root.style.setProperty('--color-primary-light', hslToHex(h, Math.max(0.12, s * 0.55), Math.min(0.94, l + 0.27)));
+        root.style.setProperty('--color-primary-soft', hslToHex(h, Math.max(0.08, s * 0.32), 0.94));
+        root.style.setProperty('--color-accent', hslToHex((h + 0.08) % 1, Math.min(0.72, s * 0.8 + 0.08), Math.max(0.35, Math.min(0.68, l))));
+        root.style.setProperty('--color-primary-contrast', l > 0.62 ? '#292524' : '#ffffff');
+    }
+
     const app = initializeApp(window.MARKET_CONFIG.firebase);
     const db = getDatabase(app);
-    const auth = getAuth(app);
-    const storageKey = (key) => `${key}_${branchId}`;
-    const requestedBranchId = new URLSearchParams(window.location.search).get('branch') || 'A';
-    const branchId = /^[A-Z]{1,2}$/.test(requestedBranchId) ? requestedBranchId : 'A';
-    const branchRootPath = `branches/${branchId}`;
-    const dbRef = (database, path) => {
-        if (path === '.info/connected') return rawDbRef(database, path);
-        return rawDbRef(database, path ? `${branchRootPath}/${path}` : branchRootPath);
-    };
+    const storageKey = (key) => key;
+    const dbRef = (database, path) => path ? rawDbRef(database, path) : rawDbRef(database);
 
-
-    const makeThemePalette = (hex) => {
-        const clean = /^#[0-9a-f]{6}$/i.test(hex || '') ? hex : '#9E5A5A';
-        const rgb = [1, 3, 5].map(i => parseInt(clean.slice(i, i + 2), 16));
-        const blend = (target, amount) => '#' + rgb.map((v, i) => Math.round(v * (1 - amount) + target[i] * amount).toString(16).padStart(2, '0')).join('').toUpperCase();
-        return { base: clean.toUpperCase(), primary: blend([45, 35, 28], 0.38), soft: blend([255, 255, 255], 0.82), background: blend([255, 255, 255], 0.91) };
-    };
-    const applyBrandTheme = (hex) => {
-        const palette = makeThemePalette(hex);
-        const root = document.documentElement;
-        root.style.setProperty('--brand-primary', palette.base);
-        root.style.setProperty('--brand-primary-dark', palette.primary);
-        root.style.setProperty('--brand-primary-soft', palette.soft);
-        root.style.setProperty('--brand-page-bg', palette.background);
-    };
 
     createApp({
         setup() {
@@ -532,7 +536,7 @@
                 logo: '',
                 ig: '',
                 line: '',
-                waitReminder: '',
+                waitReminder: '現點現做，需稍作等待，造成不便敬請見諒🙇🏻‍♀️',
                 themeColor: '#9E5A5A'
             });
 
@@ -551,7 +555,7 @@
             const myAddonOrder = ref(null); 
             const isSubmitting = ref(false);
             const currentCallingNumber = ref(null);
-            const shopIsOpen = ref(false);
+            const shopIsOpen = ref(true);
             const showDetails = ref(true);
             const isConfirming = ref(false);
             const showPickupModal = ref(false);
@@ -560,7 +564,6 @@
             const trackedNumber = ref(null);
             const tempTrackInput = ref('');
             const trackError = ref('');
-            const orderRestoreError = ref('');
             const isTrackedNumberCalled = ref(false);
 
             const phoneSuffix = ref('');
@@ -603,20 +606,13 @@
                 return (hasActiveMyOrder || hasActiveTracked) && !isAppending.value;
             });
 
-            onMounted(async () => {
-                try {
-                    if (!auth.currentUser) await signInAnonymously(auth);
-                } catch (error) {
-                    console.error('顧客匿名登入失敗：', error);
-                    alert('目前無法建立安全的訂單連線，請重新整理頁面或聯絡店家。');
-                    return;
-                }
+            onMounted(() => {
                 onValue(dbRef(db, '.info/connected'), (snap) => { isConnected.value = snap.val() === true; });
                 onValue(dbRef(db, 'brandInfo'), (snapshot) => {
                     if (snapshot.val()) {
                         brandInfo.value = { ...brandInfo.value, ...snapshot.val() };
-                        applyBrandTheme(brandInfo.value.themeColor || '#9E5A5A');
-                        document.title = (brandInfo.value.name || "空白商店") + " | 點餐";
+                        applyBrandThemeColor(brandInfo.value.themeColor);
+                        document.title = (brandInfo.value.name || window.MARKET_CONFIG.shopName || '未命名商店') + " | 行動點餐";
                     }
                 }); 
  
@@ -653,7 +649,7 @@
                 const shopStatusRef = dbRef(db, 'shopStatus');
                 onValue(shopStatusRef, (snapshot) => {
                     const val = snapshot.val();
-                    shopIsOpen.value = (val === null) ? false : val;
+                    shopIsOpen.value = (val === null) ? true : val;
                 });
 
                 const menuRef = dbRef(db, 'menu');
@@ -661,60 +657,41 @@
                     const raw = snapshot.val() || [];
                     const arr = Array.isArray(raw) ? raw : Object.values(raw);
                     fullMenu.value = arr.filter(item => item && typeof item === 'object'); 
-                    menu.value = fullMenu.value.filter(item => item.active); 
+                    menu.value = fullMenu.value.filter(item => item.active && (item.stock === null || item.stock === undefined || item.stock === '' || Number(item.stock) > 0)); 
                 });
  
-                // 將舊版未分店的本機訂單索引保留給 A｜板橋店，避免更新後找不到進行中的訂單。
-                if (branchId === 'A') {
-                    ['jiantou_order_key','jiantou_addon_key','jiantou_tracked_number'].forEach(key => {
-                        if (!localStorage.getItem(storageKey(key)) && localStorage.getItem(key)) {
-                            localStorage.setItem(storageKey(key), localStorage.getItem(key));
-                        }
-                        localStorage.removeItem(key);
-                    });
-                }
-                const savedOrderKey = localStorage.getItem(storageKey('jiantou_order_key'));
+                const savedOrderKey = localStorage.getItem(storageKey('market_order_key'));
                 if (savedOrderKey) {
                     const savedOrderRef = dbRef(db, `orders/${savedOrderKey}`);
                     onValue(savedOrderRef, (snapshot) => {
                         const data = snapshot.val();
                         if (data) {
                             myOrder.value = { ...data, key: snapshot.key };
-                            orderRestoreError.value = '';
                             hasEnteredShop.value = true;
                         } else {
-                            // 空快照不等於權限錯誤；保留 key，避免暫時讀取問題讓顧客失去追蹤索引。
                             myOrder.value = null;
-                            orderRestoreError.value = '目前無法查詢訂單，請與店家聯繫確認。';
+                            localStorage.removeItem(storageKey('market_order_key'));
                         }
-                    }, (error) => {
-                        console.error('恢復顧客訂單失敗：', error);
-                        orderRestoreError.value = '目前無法查詢訂單，請與店家聯繫確認。';
                     });
                 }
                 
-                const savedAddonKey = localStorage.getItem(storageKey('jiantou_addon_key'));
+                const savedAddonKey = localStorage.getItem(storageKey('market_addon_key'));
                 if (savedAddonKey) {
                     onValue(dbRef(db, `orders/${savedAddonKey}`), (snapshot) => {
                         const data = snapshot.val();
                         if (data) {
                             myAddonOrder.value = { ...data, key: snapshot.key };
-                            orderRestoreError.value = '';
                         } else {
                             myAddonOrder.value = null;
-                            orderRestoreError.value = '目前無法查詢訂單，請與店家聯繫確認。';
+                            localStorage.removeItem(storageKey('market_addon_key'));
                         }
-                    }, (error) => {
-                        console.error('恢復加點訂單失敗：', error);
-                        orderRestoreError.value = '目前無法查詢訂單，請與店家聯繫確認。';
                     });
                 }
 
-                const savedTrack = localStorage.getItem(storageKey('jiantou_tracked_number'));
+                const savedTrack = localStorage.getItem(storageKey('market_tracked_number'));
                 if (savedTrack) {
-                    trackedNumber.value = savedTrack;
+                    trackedNumber.value = savedTrack; 
                     hasEnteredShop.value = true;
-                    if (!savedOrderKey) orderRestoreError.value = '目前無法查詢訂單，請與店家聯繫確認。';
                 }
             });
 
@@ -895,41 +872,8 @@
                         remove(dbRef(db, `orders/${myAddonOrder.value.key}`));
                     }
                     myAddonOrder.value = null;
-                    localStorage.removeItem(storageKey('jiantou_addon_key'));
+                    localStorage.removeItem(storageKey('market_addon_key'));
                 }
-            };
-
-            // 依台灣日期、分店獨立保留取餐號碼；每個候選號碼各自用交易鎖定。
-            const getTaiwanDateKey = (date = new Date()) => {
-                const parts = new Intl.DateTimeFormat('en-CA', {
-                    timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit'
-                }).formatToParts(date);
-                const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
-                return `${values.year}${values.month}${values.day}`;
-            };
-
-            const reservePickupNumber = async (baseNumber, orderKey, dateKey) => {
-                let suffixIndex = 0;
-                while (suffixIndex <= 100000) {
-                    let suffix = '';
-                    if (suffixIndex >= 1 && suffixIndex <= 9) {
-                        suffix = String(suffixIndex);
-                    } else if (suffixIndex >= 10) {
-                        // 001 撞號後依序為 0011…0019，再接 00111、00112…
-                        suffix = `${Math.floor((suffixIndex - 10) / 9) + 1}${((suffixIndex - 10) % 9) + 1}`;
-                    }
-
-                    const candidate = `${baseNumber}${suffix}`;
-                    const candidateRef = dbRef(db, `orderNumbering/${dateKey}/${candidate}`);
-                    const result = await runTransaction(candidateRef, current => {
-                        if (current === null || current === orderKey) return orderKey;
-                        return; // 已被其他訂單保留，改試下一個候選號碼。
-                    });
-
-                    if (result.committed && result.snapshot.val() === orderKey) return candidate;
-                    suffixIndex++;
-                }
-                throw new Error('可用取餐號碼已超出系統搜尋範圍');
             };
 
             const submitOrder = async () => {
@@ -938,12 +882,68 @@
 
                 if (!isAppending.value) {
                     const suffixStr = phoneSuffix.value ? phoneSuffix.value.toString().trim() : '';
-                    if (!/^\d{3}$/.test(suffixStr)) {
-                        alert('請輸入手機末三碼（限 3 位數字）喔！');
+                    if (suffixStr.length < 3 || suffixStr.length > 5) {
+                        alert('為了方便取餐，請輸入手機「末三碼」或「末四碼」喔！');
                         return;
                     }
-                }
 
+                    const todayStr = `${new Date().getFullYear()}/${(new Date().getMonth()+1).toString().padStart(2,'0')}/${new Date().getDate().toString().padStart(2,'0')}`;
+                    const snapshot = await get(dbRef(db, 'pickupLookup'));
+                    const activeNumbers = [];
+                    if (snapshot.exists()) {
+                        snapshot.forEach(child => {
+                            const order = child.val();
+                            if (order.dateString === todayStr && !['archived', 'cancelled'].includes(order.status)) {
+                                activeNumbers.push(String(order.number));
+                            }
+                        });
+                    }
+
+                    finalNumber = suffixStr;
+                    if (activeNumbers.includes(suffixStr)) {
+                        if (suffixStr.length === 3) {
+                            let counter = Math.floor(Math.random() * 9) + 1;
+                            let attempts = 0;
+                            while (activeNumbers.includes(`${suffixStr}${counter}`) && attempts < 10) {
+                                counter++;
+                                if (counter > 9) counter = 1;
+                                attempts++;
+                            }
+                            finalNumber = (attempts >= 10) ? `${suffixStr}${Math.floor(Math.random() * 90) + 10}` : `${suffixStr}${counter}`;
+                            alert(`📢 真巧！您的末三碼有人使用了。系統自動微調取餐單號為「${finalNumber}」，請憑此號碼取餐喔！`);
+
+                        } else if (suffixStr.length === 4) {
+                            let counter = Math.floor(Math.random() * 9) + 1;
+                            let attempts = 0;
+                            while (activeNumbers.includes(`${suffixStr}${counter}`) && attempts < 10) {
+                                counter++;
+                                if (counter > 9) counter = 1;
+                                attempts++;
+                            }
+                            if (attempts >= 10) {
+                                do { finalNumber = String(Math.floor(Math.random() * 90000) + 10000); } while (activeNumbers.includes(finalNumber));
+                            } else {
+                                finalNumber = `${suffixStr}${counter}`;
+                            }
+                            alert(`📢 號碼重複提醒！系統為您自動微調取餐單號為「${finalNumber}」，請以此號碼為準喔！`);
+
+                        } else {
+                            let newNum = suffixStr;
+                            let attempts = 0;
+                            while (activeNumbers.includes(newNum) && attempts < 20) {
+                                let lastDigit = Math.floor(Math.random() * 10);
+                                newNum = suffixStr.slice(0, 4) + lastDigit;
+                                attempts++;
+                            }
+                            if (attempts >= 20) {
+                                do { newNum = String(Math.floor(Math.random() * 90000) + 10000); } while (activeNumbers.includes(newNum));
+                            }
+                            finalNumber = newNum;
+                            alert(`📢 太有緣了！五碼居然也重複。系統已微調您的取餐單號為「${finalNumber}」，請以此取餐！`);
+                        }
+                    }
+                }
+ 
                 if (isSubmitting.value) return;
                 isSubmitting.value = true;
                             
@@ -958,22 +958,14 @@
                 // 顧客送出訂單時先不扣庫存；由店員確認收款、進入製作中時才統一扣庫存。
                 
                 const now = new Date();
-                const taiwanParts = new Intl.DateTimeFormat('en-CA', {
-                    timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit',
-                    hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
-                }).formatToParts(now);
-                const taiwanTime = Object.fromEntries(taiwanParts.map(part => [part.type, part.value]));
-                const dateKey = getTaiwanDateKey(now);
-                const timeString = `${taiwanTime.hour}:${taiwanTime.minute}`;
-                const dateString = `${taiwanTime.year}/${taiwanTime.month}/${taiwanTime.day}`;
+                const timeString = `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`;
+                const dateString = `${now.getFullYear()}/${(now.getMonth()+1).toString().padStart(2,'0')}/${now.getDate().toString().padStart(2,'0')}`;
                 const chosenCheckoutOptions = selectedCheckoutOptions.value.map(id => {
                     return activeCheckoutOptions.value.find(o => o.id === id);
                 }).filter(o => o);
 
                 if (isAppending.value && myOrder.value && myOrder.value.key) {
                     const addonData = {
-                        ownerUid: auth.currentUser ? auth.currentUser.uid : null,
-                        branchId, branchName: brandInfo.value.name,
                         number: myOrder.value.number, parentKey: myOrder.value.key, isAddon: true, items: newCartItems,
                         checkoutOptions: chosenCheckoutOptions, total: finalTotal.value, status: 'pending', stockDeducted: false,
                         createdAt: serverTimestamp(), timeString: timeString, dateString: dateString
@@ -987,32 +979,19 @@
                         alert('加點單送出失敗，資料尚未成功存入，購物車已保留。請確認網路後再試一次。\n錯誤：' + (error?.message || error));
                         return;
                     }
-                    localStorage.setItem(storageKey('jiantou_addon_key'), newRef.key);
+                    localStorage.setItem(storageKey('market_addon_key'), newRef.key);
                     
                     onValue(dbRef(db, `orders/${newRef.key}`), (snapshot) => {
                         const data = snapshot.val();
                         if (data) myAddonOrder.value = { ...data, key: snapshot.key };
-                        else { myAddonOrder.value = null; localStorage.removeItem(storageKey('jiantou_addon_key')); }
+                        else { myAddonOrder.value = null; localStorage.removeItem(storageKey('market_addon_key')); }
                     });
                     isAppending.value = false; cart.value = {}; isConfirming.value = false; isSubmitting.value = false;
                     return; 
                 }
                 
-                const newRef = push(ordersRef);
-                try {
-                    // 每間分店在自己的每日節點執行交易，確保同時送單也不會取得相同號碼。
-                    finalNumber = await reservePickupNumber(phoneSuffix.value.toString().trim(), newRef.key, dateKey);
-                } catch (error) {
-                    console.error('取餐號碼保留失敗：', error);
-                    isSubmitting.value = false;
-                    alert('目前無法取得取餐號碼，訂單尚未送出，請稍後再試。\n錯誤：' + (error?.message || error));
-                    return;
-                }
-
                 const newOrderData = {
-                    ownerUid: auth.currentUser ? auth.currentUser.uid : null,
-                    branchId, branchName: brandInfo.value.name,
-                    number: finalNumber,
+                    number: finalNumber, 
                     items: newCartItems, 
                     checkoutOptions: chosenCheckoutOptions, 
                     total: finalTotal.value,                
@@ -1023,15 +1002,24 @@
                     dateString: dateString
                 };
 
+                const newRef = push(ordersRef);
                 try {
-                    await set(newRef, newOrderData);
+                    await update(dbRef(db), {
+                        [`orders/${newRef.key}`]: newOrderData,
+                        [`pickupLookup/${newRef.key}`]: {
+                            number: String(finalNumber),
+                            status: 'pending',
+                            dateString,
+                            createdAt: Date.now()
+                        }
+                    });
                 } catch (error) {
                     console.error('訂單寫入 Firebase 失敗：', error);
                     isSubmitting.value = false;
                     alert('訂單送出失敗，資料尚未成功存入，購物車已保留。請確認網路或聯絡店家。\n錯誤：' + (error?.message || error));
                     return;
                 }
-                localStorage.setItem(storageKey('jiantou_order_key'), newRef.key);
+                localStorage.setItem(storageKey('market_order_key'), newRef.key);
                 myOrder.value = { ...newOrderData, key: newRef.key };
                 cart.value = {}; isConfirming.value = false; isSubmitting.value = false;
 
@@ -1039,21 +1027,16 @@
                     const data = snapshot.val();
                     if (data) {
                         myOrder.value = { ...data, key: snapshot.key };
-                        orderRestoreError.value = '';
                     } else {
                         myOrder.value = null;
-                        orderRestoreError.value = '目前無法查詢訂單，請與店家聯繫確認。';
+                        localStorage.removeItem(storageKey('market_order_key'));
                     }
-                }, (error) => {
-                    console.error('即時訂單監聽失敗：', error);
-                    orderRestoreError.value = '目前無法查詢訂單，請與店家聯繫確認。';
                 });
             };
 
             const resetOrder = () => {
                 myOrder.value = null;
                 myAddonOrder.value = null;
-                orderRestoreError.value = '';
                 trackedNumber.value = null;
                 isTrackedNumberCalled.value = false;
                 showPickupModal.value = false;
@@ -1061,33 +1044,35 @@
                 isConfirming.value = false;
                 cart.value = {};
                 hasEnteredShop.value = false;
-                localStorage.removeItem(storageKey('jiantou_order_key'));
-                localStorage.removeItem(storageKey('jiantou_addon_key'));
-                localStorage.removeItem(storageKey('jiantou_tracked_number'));
+                localStorage.removeItem(storageKey('market_order_key'));
+                localStorage.removeItem(storageKey('market_addon_key'));
+                localStorage.removeItem(storageKey('market_tracked_number'));
             };
 
             const startNewOrder = () => {
                 myOrder.value = null;
                 myAddonOrder.value = null;
-                orderRestoreError.value = '';
                 trackedNumber.value = null;
                 isTrackedNumberCalled.value = false;
                 cart.value = {};
                 isAppending.value = false;
                 isConfirming.value = false;
                 hasEnteredShop.value = true;
-                localStorage.removeItem(storageKey('jiantou_order_key'));
-                localStorage.removeItem(storageKey('jiantou_addon_key'));
-                localStorage.removeItem(storageKey('jiantou_tracked_number'));
+                localStorage.removeItem(storageKey('market_order_key'));
+                localStorage.removeItem(storageKey('market_addon_key'));
+                localStorage.removeItem(storageKey('market_tracked_number'));
             };
 
             const cancelOrder = async () => {
                 if (!myOrder.value?.key || myOrder.value.status !== 'pending') return;
                 if (confirm('確定要直接取消這筆尚未付款的訂單嗎？取消後將直接移除訂單。')) {
                     try {
-                        await remove(dbRef(db, `orders/${myOrder.value.key}`));
+                        await update(dbRef(db), {
+                            [`orders/${myOrder.value.key}`]: null,
+                            [`pickupLookup/${myOrder.value.key}`]: null
+                        });
                         myOrder.value = null;
-                        localStorage.removeItem(storageKey('jiantou_order_key'));
+                        localStorage.removeItem(storageKey('market_order_key'));
                         hasEnteredShop.value = false;
                     } catch (error) {
                         alert('取消訂單失敗，請確認網路後再試一次。');
@@ -1098,71 +1083,71 @@
             const requestCancellation = async () => {
                 if (!myOrder.value?.key || myOrder.value.status !== 'paid') return;
                 if (confirm('確定要提出取消申請嗎？送出後需由店員確認，並非立即取消。')) {
-                    const result = await runTransaction(dbRef(db, `orders/${myOrder.value.key}`), current => {
-                        if (!current || current.status !== 'paid') return;
-                        return { ...current, status: 'cancel_requested', cancellationRequestedAt: Date.now() };
-                    });
-                    if (!result.committed) alert('訂單狀態已更新，可能已經完成或進入其他處理流程。');
+                    try {
+                        const requestedAt = Date.now();
+                        await update(dbRef(db), {
+                            [`orders/${myOrder.value.key}/status`]: 'cancel_requested',
+                            [`orders/${myOrder.value.key}/cancellationRequestedAt`]: requestedAt
+                        });
+                    } catch (error) {
+                        alert('取消申請送出失敗，訂單狀態可能已更新，請重新確認。');
+                    }
                 }
             };
 
             const startTracking = async () => {
-                const enteredNumber = String(tempTrackInput.value || '').trim();
-                if (!enteredNumber) return;
-                trackError.value = '';
-                try {
-                    if (!auth.currentUser) await signInAnonymously(auth);
-                    const savedOrderKey = localStorage.getItem(storageKey('jiantou_order_key'));
-                    if (!savedOrderKey) {
-                        trackError.value = '目前無法查詢訂單，請與店家聯繫確認。';
-                        return;
+                if (tempTrackInput.value) {
+                    trackError.value = '';
+                    const inputNum = tempTrackInput.value.toString();
+                    
+                    const pickupLookupRef = dbRef(db, 'pickupLookup');
+                    const q = query(pickupLookupRef, orderByChild('number'), equalTo(inputNum));
+                    
+                    try {
+                        const snapshot = await get(q);
+                        let isValidOrder = false;
+                        
+                        if (snapshot.exists()) {
+                            snapshot.forEach((child) => {
+                                const order = child.val();
+                                if (!['done', 'archived', 'cancelled'].includes(order.status)) {
+                                    isValidOrder = true;
+                                }
+                            });
+                        }
+                        
+                        if (!isValidOrder) {
+                            trackError.value = '目前沒有這個號碼喔，是不是記錯了呢';
+                            return;
+                        }
+                        
+                        const audio = document.getElementById('pickupSound');
+                        if (audio) {
+                            audio.volume = 0; 
+                            audio.play().then(() => { audio.pause(); audio.currentTime = 0; }).catch(() => {});
+                        }
+
+                        trackedNumber.value = inputNum;
+                        localStorage.setItem(storageKey('market_tracked_number'), trackedNumber.value);
+                        isTrackingMode.value = false;
+                        tempTrackInput.value = '';
+                        hasEnteredShop.value = true;
+                        
+                    } catch (error) {
+                        trackError.value = '系統提示: ' + error.message;
                     }
-                    const snapshot = await get(dbRef(db, `orders/${savedOrderKey}`));
-                    const data = snapshot.val();
-                    if (!data) {
-                        trackError.value = '目前無法查詢訂單，請與店家聯繫確認。';
-                        return;
-                    }
-                    if (!auth.currentUser?.uid || data.ownerUid !== auth.currentUser.uid || String(data.number) !== enteredNumber) {
-                        trackError.value = '目前無法查詢訂單，請與店家聯繫確認。';
-                        return;
-                    }
-                    myOrder.value = { ...data, key: snapshot.key };
-                    trackedNumber.value = String(data.number);
-                    isTrackedNumberCalled.value = data.status === 'done' || data.status === 'archived';
-                    localStorage.setItem(storageKey('jiantou_tracked_number'), String(data.number));
-                    hasEnteredShop.value = true;
-                    isTrackingMode.value = false;
-                } catch (error) {
-                    console.error('訂單追蹤查詢失敗：', error);
-                    trackError.value = '目前無法查詢訂單，請與店家聯繫確認。';
                 }
             };
 
             const stopTracking = () => {
                 trackedNumber.value = null;
                 isTrackedNumberCalled.value = false;
-                localStorage.removeItem(storageKey('jiantou_tracked_number'));
+                localStorage.removeItem(storageKey('market_tracked_number'));
             };
             
-            const closePickupModal = async () => {
-                // 顧客確認取餐後，將訂單狀態更新為已取餐。
-                // 不掃描整份 orders 集合，只更新目前已知的訂單 key。
-                try {
-                    if (myOrder.value?.key && myOrder.value.status === 'done') {
-                        await update(dbRef(db, `orders/${myOrder.value.key}`), {
-                            status: 'archived',
-                            archivedAt: serverTimestamp(),
-                            pickupConfirmedBy: 'customer'
-                        });
-                    }
-                } catch (error) {
-                    console.warn('取餐狀態更新未成功，仍返回點餐畫面：', error);
-                } finally {
-                    // 已完成取餐後不再停留在舊訂單卡片，直接回到商品點餐畫面。
-                    startNewOrder();
-                    showPickupModal.value = false;
-                }
+            const closePickupModal = () => {
+                // 顧客關閉取餐提示只關閉畫面；是否已完成取餐由店員在後台確認。
+                showPickupModal.value = false;
             };
 
             const progressSteps = [
@@ -1175,8 +1160,8 @@
             const getStatusText = (status) => ({ pending: '已下單・待付款', paid: '餐點製作中', done: '餐點可取餐', archived: '已完成取餐', cancel_requested: '取消申請處理中', cancelled: '訂單已取消' }[status] || '訂單處理中');
             const getStatusIcon = (status) => ({ pending: 'receipt_long', paid: 'soup_kitchen', done: 'takeout_dining', archived: 'check_circle', cancel_requested: 'hourglass_top', cancelled: 'cancel' }[status] || 'receipt_long');
             const getStatusDescription = (status) => ({ pending: '請至攤位付款，完成付款後開始製作', paid: '店家正在為您準備餐點，請稍候 ♡', done: '餐點已完成，請前往櫃檯取餐', archived: '感謝您的光臨，期待再次為您服務', cancel_requested: '已送出申請，等待店員確認', cancelled: '這筆訂單已取消' }[status] || '訂單狀態更新中');
-            const getStatusBadgeClass = (status) => ({ pending: 'bg-stone-100 text-stone-600', paid: 'status-paid', done: 'status-done', archived: 'bg-[#F2E6D5] text-[#8B6245]', cancel_requested: 'bg-amber-100 text-amber-800', cancelled: 'bg-stone-200 text-stone-500' }[status] || 'bg-stone-100 text-stone-600');
-            const getStatusPanelClass = (status) => ({ pending: 'bg-stone-100 text-stone-700', paid: 'bg-amber-50 text-amber-800', done: 'bg-[#F2E6D5] text-[#8B6245]', archived: 'bg-[#F2E6D5] text-[#8B6245]', cancel_requested: 'bg-amber-50 text-amber-800', cancelled: 'bg-stone-100 text-stone-600' }[status] || 'bg-stone-100 text-stone-700');
+            const getStatusBadgeClass = (status) => ({ pending: 'bg-stone-100 text-stone-600', paid: 'status-paid', done: 'status-done', archived: 'status-done', cancel_requested: 'bg-amber-100 text-amber-800', cancelled: 'bg-stone-200 text-stone-500' }[status] || 'bg-stone-100 text-stone-600');
+            const getStatusPanelClass = (status) => ({ pending: 'bg-stone-100 text-stone-700', paid: 'bg-amber-50 text-amber-800', done: 'status-done', archived: 'status-done', cancel_requested: 'bg-amber-50 text-amber-800', cancelled: 'bg-stone-100 text-stone-600' }[status] || 'bg-stone-100 text-stone-700');
 
             return { 
                 brandInfo, marqueeData, 
@@ -1186,7 +1171,7 @@
                 shopIsOpen, showDetails, isConfirming, openConfirmation,
                 resetOrder, cancelOrder, requestCancellation, showPickupModal, closePickupModal,
                 progressSteps, getProgressStep, getStatusIcon, getStatusDescription, getStatusBadgeClass, getStatusPanelClass,
-                isTrackingMode, tempTrackInput, startTracking, trackedNumber, isTrackedNumberCalled, stopTracking, orderRestoreError,
+                isTrackingMode, tempTrackInput, startTracking, trackedNumber, isTrackedNumberCalled, stopTracking,
                 hasEnteredShop, enterShop, trackError,
                 selectedItemForOptions, optSelections, isOptSelected, handleOptSelect, confirmAddOptions,
                 phoneSuffix, 
