@@ -470,6 +470,10 @@
 
                         <div v-show="isPosCheckoutView" class="absolute inset-0 flex flex-col bg-white overflow-y-auto nav-scrollbar">
                             <div class="p-5 space-y-3">
+                                <div v-if="posCartCount > 0" class="flex items-center justify-between gap-2">
+                                    <span class="text-sm font-bold text-stone-500">購物車明細</span>
+                                    <button @click="clearPosCart" class="px-3 py-2 rounded-lg border border-red-200 bg-red-50 text-red-600 text-xs font-bold active:bg-red-100">整車取消</button>
+                                </div>
                                 <div v-for="(cItem, cartKey) in posCart" :key="cartKey" class="bg-stone-50 p-4 rounded-xl border border-stone-100 flex flex-col gap-2 relative overflow-hidden">
                                     <div class="flex justify-between items-start pr-8">
                                         <div class="flex flex-col">
@@ -477,7 +481,7 @@
                                             <span v-if="cItem.options.length" class="text-xs text-stone-500 mt-1.5 bg-white px-2 py-0.5 rounded border border-stone-200 inline-block font-medium">{{ cItem.options.join(', ') }}</span>
                                         </div>
                                     </div>
-                                    <button @click="posCart[cartKey].qty = 0; decreasePosCart(cartKey)" class="absolute top-4 right-4 w-8 h-8 flex items-center justify-center text-stone-400 hover:text-red-400 bg-white border border-stone-100 rounded-full shadow-sm active:scale-90 transition-all"><span class="material-icons-round text-sm">close</span></button>
+                                    <button @click="removePosCartItem(cartKey)" class="absolute top-4 right-4 w-8 h-8 flex items-center justify-center text-stone-400 hover:text-red-400 bg-white border border-stone-100 rounded-full shadow-sm active:scale-90 transition-all"><span class="material-icons-round text-sm">close</span></button>
                                     
                                     <div class="flex justify-between items-center mt-3 pt-3 border-t border-stone-200 border-dashed">
                                         <div class="flex items-center bg-white border border-stone-200 rounded-lg shadow-sm overflow-hidden">
@@ -485,7 +489,7 @@
                                             <span class="w-10 text-center font-bold text-stone-700 bg-stone-50/50 h-10 flex items-center justify-center border-x border-stone-100 text-lg">{{ cItem.qty }}</span>
                                             <button @click="increasePosCart(cartKey)" class="w-10 h-10 flex items-center justify-center text-stone-500 hover:bg-stone-50 active:bg-stone-100 transition-colors"><span class="material-icons-round text-lg">add</span></button>
                                         </div>
-                                        <span class="font-bold text-xl text-stone-800">${{ (cItem.item.price + cItem.optionsPrice) * cItem.qty }}</span>
+                                        <span class="font-bold text-xl text-stone-800">${{ ((Number(cItem.item.price) || 0) + (Number(cItem.optionsPrice) || 0)) * cItem.qty }}</span>
                                     </div>
                                 </div>
                             </div>
@@ -535,10 +539,10 @@
 
 <div class="flex flex-col sm:flex-row gap-3">
     <div class="relative w-full sm:w-32 flex-shrink-0">
-        <input type="tel" maxlength="5" v-model="posPhoneSuffix" placeholder="末三碼" class="w-full h-full bg-stone-50 border-2 border-stone-200 rounded-2xl text-center text-xl font-bold text-stone-700 outline-none focus:border-stone-800 focus:bg-white transition-colors tracking-widest px-2 py-4 shadow-sm">
+        <input type="tel" inputmode="numeric" maxlength="3" :value="posPhoneSuffix" @input="handlePosPhoneSuffixInput" placeholder="末三碼" class="w-full h-full bg-stone-50 border-2 border-stone-200 rounded-2xl text-center text-xl font-bold text-stone-700 outline-none focus:border-stone-800 focus:bg-white transition-colors tracking-widest px-2 py-4 shadow-sm">
     </div>
-    <button @click="submitPosOrder" :disabled="posCartCount === 0 || !posPhoneSuffix || posPhoneSuffix.toString().trim().length < 3" class="flex-1 bg-primary hover:brightness-90 text-white font-bold py-4 rounded-2xl disabled:opacity-40 disabled:grayscale active:scale-95 flex items-center justify-center gap-2 transition-all shadow-lg text-xl">
-        <span class="material-icons-round">check_circle</span> 確認結帳送單
+    <button @click="submitPosOrder" :disabled="isPosSubmitting || posCartCount <= 0 || !/^\d{3}$/.test(posPhoneSuffix)" class="flex-1 bg-primary hover:brightness-90 text-white font-bold py-4 rounded-2xl disabled:opacity-40 disabled:grayscale active:scale-95 flex items-center justify-center gap-2 transition-all shadow-lg text-xl">
+        <span class="material-icons-round">{{ isPosSubmitting ? 'hourglass_top' : 'check_circle' }}</span> {{ isPosSubmitting ? '送單處理中…' : '確認結帳送單' }}
     </button>
 </div>
                             </div>
@@ -1421,6 +1425,10 @@ const moveCategoryDown = (idx) => {
             const posPaymentMethod = ref('現金');
             const posSelectedItem = ref(null);
             const posSelections = ref({}); 
+            const isPosSubmitting = ref(false);
+            const handlePosPhoneSuffixInput = (event) => {
+                posPhoneSuffix.value = String(event?.target?.value || '').replace(/\D/g, '').slice(0, 3);
+            };
 
             onMounted(() => {
                 onValue(dbRef(db, '.info/connected'), (snap) => { isConnected.value = snap.val() === true; });
@@ -1884,7 +1892,7 @@ const salesReport = computed(() => {
                 }, 300);
             };
 
-            const posCartCount = computed(() => Object.values(posCart.value).reduce((a, b) => a + b.qty, 0));
+            const posCartCount = computed(() => Object.values(posCart.value).reduce((a, b) => a + (Number(b?.qty) || 0), 0));
             const posCartTotal = computed(() => {
                 let total = 0;
                 for (const cartKey in posCart.value) {
@@ -1973,7 +1981,7 @@ const salesReport = computed(() => {
                 Object.keys(posSelections.value).forEach(gIdx => {
                     posSelections.value[gIdx].forEach(oIdx => {
                         const opt = item.displayGroups[gIdx].options[oIdx];
-                        if (opt) { finalOptNames.push(opt.name); finalOptPrice += (opt.price || 0); }
+                        if (opt) { finalOptNames.push(opt.name); finalOptPrice += (Number(opt.price) || 0); }
                     });
                 });
                 const cartKey = `item_${item.id}_${finalOptNames.sort().join('_')}`;
@@ -1982,128 +1990,189 @@ const salesReport = computed(() => {
                 posSelectedItem.value = null;
             };
 
-            const increasePosCart = (cartKey) => { if (posCart.value[cartKey]) posCart.value[cartKey].qty++; };
-            const decreasePosCart = (cartKey) => { if (posCart.value[cartKey]) { posCart.value[cartKey].qty--; if (posCart.value[cartKey].qty === 0) delete posCart.value[cartKey]; } };
+            const increasePosCart = (cartKey) => {
+                const entry = posCart.value[cartKey];
+                if (entry) entry.qty = Math.max(0, Math.floor(Number(entry.qty) || 0)) + 1;
+            };
+            const decreasePosCart = (cartKey) => {
+                const entry = posCart.value[cartKey];
+                if (!entry) return;
+                const nextQty = Math.max(0, Math.floor(Number(entry.qty) || 0) - 1);
+                if (nextQty <= 0) delete posCart.value[cartKey];
+                else entry.qty = nextQty;
+            };
 
-const removePosCartItem = (cartKey) => {
-    delete posCart.value[cartKey];
-};
+            const removePosCartItem = (cartKey) => {
+                if (Object.prototype.hasOwnProperty.call(posCart.value, cartKey)) {
+                    delete posCart.value[cartKey];
+                }
+            };
 
-const submitPosOrder = async () => {
-    const suffixStr = posPhoneSuffix.value.toString().trim();
-    if (!suffixStr || suffixStr.length < 3 || suffixStr.length > 5) { 
-        alert('請輸入客人的手機末三碼'); 
-        return; 
-    }
+            const clearPosCart = () => {
+                if (posCartCount.value <= 0) return;
+                if (!confirm('確定要取消整台購物車嗎？目前選取的商品及附加服務都會清空。')) return;
+                posCart.value = {};
+                posSelectedCheckoutOptions.value = [];
+                posPhoneSuffix.value = '';
+                posNote.value = '';
+            };
 
-    const todayStr = `${new Date().getFullYear()}/${(new Date().getMonth()+1).toString().padStart(2,'0')}/${new Date().getDate().toString().padStart(2,'0')}`;
-    const activeNumbers = allOrders.value
-        .filter(o => o.dateString === todayStr && !['archived', 'cancelled'].includes(o.status))
-        .map(o => String(o.number));
+            const submitPosOrder = async () => {
+                if (isPosSubmitting.value) return;
 
-let finalNumber = suffixStr;
-    if (activeNumbers.includes(suffixStr)) {
-        if (suffixStr.length === 3) {
-            let counter = Math.floor(Math.random() * 9) + 1;
-            let attempts = 0;
-            while (activeNumbers.includes(`${suffixStr}${counter}`) && attempts < 10) {
-                counter++;
-                if (counter > 9) counter = 1;
-                attempts++;
-            }
-            finalNumber = (attempts >= 10) ? `${suffixStr}${Math.floor(Math.random() * 90) + 10}` : `${suffixStr}${counter}`;
-            if (!confirm(`⚠️ 撞號提醒！\n單號將自動微調為「${finalNumber}」，確定結帳嗎？`)) return;
+                const suffixStr = String(posPhoneSuffix.value || '').trim();
+                if (!/^\d{3}$/.test(suffixStr)) {
+                    alert('請輸入正確的手機末三碼（3 位數字）。');
+                    return;
+                }
 
-        } else if (suffixStr.length === 4) {
-            let counter = Math.floor(Math.random() * 9) + 1;
-            let attempts = 0;
-            while (activeNumbers.includes(`${suffixStr}${counter}`) && attempts < 10) {
-                counter++;
-                if (counter > 9) counter = 1;
-                attempts++;
-            }
-            if (attempts >= 10) {
-                do { finalNumber = String(Math.floor(Math.random() * 90000) + 10000); } while (activeNumbers.includes(finalNumber));
-            } else {
-                finalNumber = `${suffixStr}${counter}`;
-            }
-            if (!confirm(`⚠️ 撞號提醒！\n單號將自動微調為「${finalNumber}」，確定結帳嗎？`)) return;
+                const cartEntries = Object.entries(posCart.value || {}).filter(([, item]) => item && Number(item.qty) > 0);
+                if (cartEntries.length === 0) {
+                    alert('購物車是空的，請先加入商品。');
+                    return;
+                }
+                if (cartEntries.some(([, item]) => !Number.isInteger(Number(item.qty)) || Number(item.qty) <= 0)) {
+                    alert('購物車數量異常，請移除異常品項後再送單。');
+                    return;
+                }
 
-        } else {
-            let newNum = suffixStr;
-            let attempts = 0;
-            while (activeNumbers.includes(newNum) && attempts < 20) {
-                let lastDigit = Math.floor(Math.random() * 10);
-                newNum = suffixStr.slice(0, 4) + lastDigit;
-                attempts++;
-            }
-            if (attempts >= 20) {
-                do { newNum = String(Math.floor(Math.random() * 90000) + 10000); } while (activeNumbers.includes(newNum));
-            }
-            finalNumber = newNum;
-            if (!confirm(`⚠️ 五碼撞號提醒！\n單號將微調為「${finalNumber}」，確定結帳嗎？`)) return;
-        }
-    }
+                let stockDeductionCommitted = false;
+                isPosSubmitting.value = true;
+                try {
+                    const todayStr = `${new Date().getFullYear()}/${(new Date().getMonth()+1).toString().padStart(2,'0')}/${new Date().getDate().toString().padStart(2,'0')}`;
+                    const activeNumbers = allOrders.value
+                        .filter(o => o.dateString === todayStr && !['archived', 'cancelled'].includes(o.status))
+                        .map(o => String(o.number));
 
-    const newCartItems = [];
-    let requiresStockCheck = false; 
- 
-    for (const cartKey in posCart.value) {
-        const cItem = posCart.value[cartKey];
-        newCartItems.push({
-            uid: Date.now() + '_' + Math.random().toString(36).substring(2, 9), 
-            id: cItem.item.id, name: cItem.item.name,
-            price: cItem.item.price + cItem.optionsPrice,
-            qty: cItem.qty, options: cItem.options
-        });
-        const menuItem = menuSettings.value.find(m => m.id === cItem.item.id);
-        if (menuItem && menuItem.stock !== null && menuItem.stock !== '' && menuItem.stock !== undefined) {
-            requiresStockCheck = true;
-        }
-    }
-    
-    if (requiresStockCheck) {
-        try {
-            const result = await runTransaction(dbRef(db, 'menu'), (currentMenu) => {
-                if (currentMenu === null) return currentMenu;
-                let canFulfill = true;
-                for (const cartItem of newCartItems) {
-                    const menuItem = currentMenu.find(m => m.id === cartItem.id);
-if (menuItem && menuItem.stock !== null && menuItem.stock !== '' && menuItem.stock !== undefined) {
-                        let currentStock = parseInt(menuItem.stock);
-                        if (!isNaN(currentStock) && currentStock < cartItem.qty) { canFulfill = false; break; }
-                        if (!isNaN(currentStock)) {
-                            currentStock -= cartItem.qty;
-                            if (currentStock <= 0) { currentStock = 0; } 
-                            menuItem.stock = currentStock;
+                    let finalNumber = suffixStr;
+                    if (activeNumbers.includes(suffixStr)) {
+                        let counter = 1;
+                        while (counter <= 9 && activeNumbers.includes(`${suffixStr}${counter}`)) counter++;
+                        if (counter <= 9) finalNumber = `${suffixStr}${counter}`;
+                        else {
+                            let attempts = 0;
+                            do {
+                                finalNumber = String(Math.floor(Math.random() * 90000) + 10000);
+                                attempts++;
+                            } while (activeNumbers.includes(finalNumber) && attempts < 100);
+                            if (activeNumbers.includes(finalNumber)) throw new Error('目前取餐號碼過於密集，請稍後再試。');
+                        }
+                        if (!confirm(`⚠️ 撞號提醒！\n單號將自動微調為「${finalNumber}」，確定結帳嗎？`)) return;
+                    }
+
+                    const newCartItems = [];
+                    let requiresStockCheck = false;
+                    for (const [, cItem] of cartEntries) {
+                        const itemPrice = Number(cItem.item?.price) || 0;
+                        const optionsPrice = Number(cItem.optionsPrice) || 0;
+                        newCartItems.push({
+                            uid: Date.now() + '_' + Math.random().toString(36).substring(2, 9),
+                            id: cItem.item.id,
+                            name: cItem.item.name,
+                            price: itemPrice + optionsPrice,
+                            qty: Number(cItem.qty),
+                            options: Array.isArray(cItem.options) ? cItem.options : []
+                        });
+                        const menuItem = menuSettings.value.find(m => m.id === cItem.item.id);
+                        if (menuItem && menuItem.stock !== null && menuItem.stock !== '' && menuItem.stock !== undefined) {
+                            requiresStockCheck = true;
                         }
                     }
+
+                    if (requiresStockCheck) {
+                        const result = await runTransaction(dbRef(db, 'menu'), (currentMenu) => {
+                            if (currentMenu === null) return currentMenu;
+                            const isMenuArray = Array.isArray(currentMenu);
+                            const updatedMenu = isMenuArray
+                                ? currentMenu.map(item => item && typeof item === 'object' ? { ...item } : item)
+                                : Object.fromEntries(Object.entries(currentMenu).map(([key, item]) => [key, item && typeof item === 'object' ? { ...item } : item]));
+                            for (const cartItem of newCartItems) {
+                                const menuEntries = isMenuArray ? updatedMenu.entries() : Object.entries(updatedMenu);
+                                for (const [key, menuItem] of menuEntries) {
+                                    if (!menuItem || menuItem.id !== cartItem.id) continue;
+                                    if (menuItem.stock !== null && menuItem.stock !== '' && menuItem.stock !== undefined) {
+                                        const currentStock = parseInt(menuItem.stock, 10);
+                                        if (!Number.isNaN(currentStock)) {
+                                            if (currentStock < cartItem.qty) return;
+                                            menuItem.stock = Math.max(0, currentStock - cartItem.qty);
+                                        }
+                                    }
+                                    break;
+                                }
+                            }
+                            return updatedMenu;
+                        });
+                        if (!result.committed) {
+                            alert('品項庫存不足或庫存資料已變更，請重新確認後再送單。');
+                            return;
+                        }
+                        stockDeductionCommitted = true;
+                    }
+
+                    const chosenCheckoutOptions = posSelectedCheckoutOptions.value.map(id =>
+                        activeCheckoutOptions.value.find(o => o.id === id)
+                    ).filter(Boolean);
+                    const now = new Date();
+                    const orderData = {
+                        number: finalNumber,
+                        items: newCartItems,
+                        checkoutOptions: chosenCheckoutOptions,
+                        total: Number(posFinalTotal.value) || 0,
+                        status: 'paid',
+                        stockDeducted: true,
+                        paidAt: serverTimestamp(),
+                        paymentMethod: posPaymentMethod.value,
+                        note: posNote.value,
+                        createdAt: serverTimestamp(),
+                        timeString: `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`,
+                        dateString: todayStr
+                    };
+
+                    const newOrderRef = push(dbRef(db, 'orders'));
+                    try {
+                        await set(newOrderRef, orderData);
+                    } catch (writeError) {
+                        // 寫入回應逾時時，以固定訂單 key 確認是否其實已成功，避免重複建立訂單。
+                        const savedOrder = await get(newOrderRef);
+                        if (!savedOrder.exists()) {
+                            if (stockDeductionCommitted) {
+                                const rollback = await runTransaction(dbRef(db, 'menu'), (currentMenu) => {
+                                    if (currentMenu === null) return currentMenu;
+                                    const isMenuArray = Array.isArray(currentMenu);
+                                    const restoredMenu = isMenuArray
+                                        ? currentMenu.map(item => item && typeof item === 'object' ? { ...item } : item)
+                                        : Object.fromEntries(Object.entries(currentMenu).map(([key, item]) => [key, item && typeof item === 'object' ? { ...item } : item]));
+                                    for (const cartItem of newCartItems) {
+                                        const menuEntries = isMenuArray ? restoredMenu.entries() : Object.entries(restoredMenu);
+                                        for (const [, menuItem] of menuEntries) {
+                                            if (!menuItem || menuItem.id !== cartItem.id) continue;
+                                            if (menuItem.stock !== null && menuItem.stock !== '' && menuItem.stock !== undefined) {
+                                                const currentStock = parseInt(menuItem.stock, 10);
+                                                if (!Number.isNaN(currentStock)) menuItem.stock = currentStock + cartItem.qty;
+                                            }
+                                            break;
+                                        }
+                                    }
+                                    return restoredMenu;
+                                });
+                                if (!rollback.committed) throw new Error('訂單未確認建立，庫存回補未完成，請先核對庫存及訂單紀錄。');
+                            }
+                            throw writeError;
+                        }
+                    }
+                    posCart.value = {};
+                    posPhoneSuffix.value = '';
+                    posNote.value = '';
+                    posSelectedCheckoutOptions.value = [];
+                    isPosModalOpen.value = false;
+                    isPosCheckoutView.value = false;
+                } catch (error) {
+                    console.error('現場收銀送單失敗：', error);
+                    alert('送單失敗，購物車已保留。請確認網路及訂單狀態後再試一次。\n' + (error?.message || ''));
+                } finally {
+                    isPosSubmitting.value = false;
                 }
-                if (!canFulfill) return; 
-                return currentMenu;
-            });
-            if (!result.committed) { alert('品項庫存不足，請重新確認。'); return; }
-        } catch (error) {
-            alert('網路連線不穩，請再試一次。'); return;
-        }
-    }
-
-    const chosenCheckoutOptions = posSelectedCheckoutOptions.value.map(id => {
-        return activeCheckoutOptions.value.find(o => o.id === id);
-    }).filter(o => o);
- 
-    const now = new Date();
-    push(dbRef(db, 'orders'), {
-        number: finalNumber, items: newCartItems, checkoutOptions: chosenCheckoutOptions, 
-        total: Number(posFinalTotal.value) || 0, status: 'paid', stockDeducted: true, paidAt: serverTimestamp(), paymentMethod: posPaymentMethod.value, note: posNote.value, 
-        createdAt: serverTimestamp(),
-        timeString: `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`, 
-        dateString: todayStr
-    });
-
-    posCart.value = {}; posPhoneSuffix.value = ''; posNote.value = ''; posSelectedCheckoutOptions.value = [];
-    isPosModalOpen.value = false; isPosCheckoutView.value = false; 
-};
+            };
 
             const updateOrderNote = (order) => { update(dbRef(db), { [`orders/${order.key}/note`]: order.note || '' }); };
             const toggleShopStatus = () => { set(dbRef(db, 'shopStatus'), !shopIsOpen.value); };
@@ -2833,7 +2902,7 @@ const toggleItemReady = (order, itemIndex) => {
                 saveFrontEndSettings, addMenuItem, moveMenuUp, moveMenuDown, 
                 addOptionGroup, removeOptionGroup, addOption, removeOption, removeMenuItem, filteredOrders, 
                 posCart, posPhoneSuffix, posNote, posPaymentMethod, posSelectedItem, posSelections, activeMenuSettings,
-                posCartCount, posCartTotal, addPosCart, confirmPosAddOptions, handlePosSelect, isPosOptionSelected, increasePosCart, decreasePosCart, removePosCartItem, submitPosOrder, updateOrderNote,
+                posCartCount, posCartTotal, addPosCart, confirmPosAddOptions, handlePosSelect, isPosOptionSelected, increasePosCart, decreasePosCart, removePosCartItem, clearPosCart, handlePosPhoneSuffixInput, isPosSubmitting, submitPosOrder, updateOrderNote,
                 recallOrder, marqueeSettings, showPrepStats, preparationStats, expandedPrepItems, togglePrepItem,
                 showSearchModal, searchQuery, searchStatus, searchResults, isMenuCompactMode, selectedMenuCategory, filteredMenuSettings, inactiveMenuSettings, moveMenuUpFiltered, moveMenuDownFiltered, moveCategoryUp, moveCategoryDown, scrollToTop,
                 activeCategoryTab, isMenuNoticeOpen, checkoutSettings, checkoutGroups, sharedImageLibrary, showImagePicker, imagePickerTarget, newLibraryImage, imageLibraryMessage, openImagePicker, closeImagePicker, selectLibraryImage, addLibraryImage, copyImageUrl, deleteLibraryImage, addCheckoutGroup, removeCheckoutGroup, addCheckoutGroupOption, removeCheckoutGroupOption, activeCheckoutOptions, checkoutOptionGroups, posSelectedCheckoutOptions, togglePosCheckoutOption, posFinalTotal, isPosCheckoutOptionsOpen, isPosModalOpen, isPosCheckoutView, isConnected,
