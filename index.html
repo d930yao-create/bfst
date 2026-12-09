@@ -133,6 +133,10 @@
             <div class="mt-auto pt-8 pb-6 text-center animate-[slideUp_0.5s_ease-out] flex flex-col items-center">
                 <p class="text-sm text-stone-400 mb-1 tracking-[0.2em] uppercase">現在叫號</p>
                 <p class="text-6xl font-bold text-stone-300 serif mb-3">#{{ currentCallingNumber || '--' }}</p>
+                <div v-if="waitSettings.showWaitingCount || waitSettings.showEstimatedWait" class="flex flex-wrap justify-center gap-2 mb-3">
+                    <span v-if="waitSettings.showWaitingCount" class="px-3 py-1.5 rounded-full bg-stone-100 text-stone-600 text-xs font-bold">目前等候 {{ marqueeData.waitingCount || 0 }} 張</span>
+                    <span v-if="waitSettings.showEstimatedWait" class="px-3 py-1.5 rounded-full bg-amber-50 border border-amber-100 text-amber-800 text-xs font-bold">預估等候約 {{ Number(waitSettings.estimatedWaitMinutes) || 0 }} 分鐘</span>
+                </div>
                 
                 <!-- 🔥 製作中單數移至叫號區下方 -->
                 <div v-if="marqueeData.showCount" class="inline-flex items-center gap-1.5 px-4 py-2 bg-red-50 border border-red-100 rounded-full text-brick text-xs font-bold shadow-sm animate-[fadeIn_0.5s_ease-out]">
@@ -260,6 +264,10 @@
                             <p class="text-[10px] leading-tight" :class="getProgressStep(myOrder.status) >= idx ? 'font-bold text-stone-700' : 'text-stone-400'">{{ step.label }}</p>
                         </div>
                     </div>
+                    <div v-if="waitSettings.showEstimatedWait && myOrder.estimatedPickupAt && !['done','archived','cancelled'].includes(myOrder.status)" class="mt-3 p-3 rounded-xl bg-amber-50 border border-amber-100 text-center">
+                        <p class="text-[10px] text-amber-700 font-bold">預計取餐時間</p><p class="text-lg font-bold text-amber-900">{{ formatPickupTime(myOrder.estimatedPickupAt) }}</p>
+                        <p v-if="pickupTimeUpdated" class="text-xs text-emerald-700 font-bold mt-1">取餐時間已更新</p>
+                    </div>
                     <div v-if="myOrder.status === 'cancel_requested'" class="mt-4 p-3 bg-amber-50 text-amber-800 rounded-xl text-xs leading-relaxed">已收到您的取消申請，店員確認後會更新結果，請稍候。</div>
                     <div v-if="myOrder.status === 'cancelled'" class="mt-4 p-3 bg-stone-100 text-stone-600 rounded-xl text-xs">這筆訂單已取消，若要重新購買，請返回首頁重新點餐。</div>
                 </div>
@@ -271,15 +279,15 @@
                 </div>
                 <div v-if="myOrder?.status === 'pending'" class="text-center p-5 bg-stone-100 rounded-xl text-stone-500 text-sm mb-6">
                     請至攤位現場付款，店員確認收款後就會開始製作 ♡<br>
-                    <button @click="cancelOrder" class="mt-3 px-4 py-2 text-xs text-stone-500 border border-stone-300 rounded-full bg-white">直接取消訂單</button>
+                    <button v-if="!myOrderFromNumberTracking" @click="cancelOrder" class="mt-3 px-4 py-2 text-xs text-stone-500 border border-stone-300 rounded-full bg-white">直接取消訂單</button>
                 </div>
                 <div v-if="myOrder?.status === 'paid'" class="text-center p-4 bg-amber-50 rounded-xl border border-amber-100 text-amber-800 text-sm mb-6">
                     已完成付款，餐點正在製作中。若需要調整，請選擇下方操作。
-                    <div class="flex justify-center mt-3">
+                    <div v-if="!myOrderFromNumberTracking" class="flex justify-center mt-3">
                         <button @click="requestCancellation" class="px-4 py-2 text-xs font-bold text-amber-800 border border-amber-300 rounded-full bg-white">取消訂單 / 餐點</button>
                     </div>
                 </div>
-                <div v-if="myOrder && ['pending', 'paid', 'done'].includes(myOrder.status) && (!myAddonOrder || myAddonOrder.status !== 'pending')" class="mb-5">
+                <div v-if="myOrder && ['pending', 'paid', 'done'].includes(myOrder.status) && !myOrderFromNumberTracking && (!myAddonOrder || myAddonOrder.status !== 'pending')" class="mb-5">
                     <button @click="startAppend" class="w-full py-3 px-4 text-sm font-bold text-brick border border-brick rounded-xl bg-white shadow-sm active:scale-95 transition-transform flex items-center justify-center gap-1">
                         <span class="material-icons-round text-base">add_circle_outline</span> 我想加點
                     </button>
@@ -295,6 +303,13 @@
                     <div class="text-sm text-stone-500 leading-relaxed">
                         <p class="font-bold text-stone-600 mb-0.5">請保留此畫面勿關閉</p>
                         <p>完成時將自動跳出提醒，關閉視窗可能會錯過取餐通知喔！</p>
+                        <div v-if="brandInfo.waitReminder" class="mt-3 pt-3 border-t border-orange-100 flex items-start gap-2">
+                            <span class="material-icons-round text-stone-400 text-base mt-0.5">hourglass_empty</span>
+                            <div class="text-sm text-stone-500 leading-relaxed">
+                                <p class="font-bold text-stone-600 mb-0.5">小提醒</p>
+                                <p class="whitespace-pre-line">{{ brandInfo.waitReminder }}</p>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -307,6 +322,7 @@
                         <div v-for="(item, index) in myOrder.items" :key="index" class="flex justify-between text-base text-stone-600">
                             <div class="flex flex-col">
                                 <span class="font-bold">{{ item.name }} <span class="font-normal text-stone-400 text-sm">x{{ item.qty }}</span></span>
+                                <span v-if="Number(item.servedQty || 0) > 0" class="text-xs text-emerald-700 mt-1 font-bold">{{ Math.min(Number(item.qty) || 0, Number(item.servedQty) || 0) }} 份已取餐<span v-if="Number(item.qty || 0) > Number(item.servedQty || 0)" class="font-normal text-stone-500">・{{ Number(item.qty || 0) - Number(item.servedQty || 0) }} 份尚未出餐</span></span>
                                 <span v-if="item.options && item.options.length > 0" class="text-xs text-brick mt-1 font-bold">加購: {{ item.options.join(', ') }}</span>
                             </div>
                             <span class="font-bold mt-0.5">${{ item.price * item.qty }}</span>
@@ -321,14 +337,6 @@
                             <span>總計</span>
                             <span>${{ myOrder.total }}</span>
                         </div>
-                    </div>
-                </div>
-
-                <div v-if="brandInfo.waitReminder && (!isTrackedNumberCalled && myOrder?.status !== 'done')" class="p-4 bg-stone-50 rounded-xl border border-stone-100 flex items-start gap-3 mb-6">
-                    <span class="material-icons-round text-stone-400 text-xl opacity-80 mt-0.5">hourglass_empty</span>
-                    <div class="text-sm text-stone-500 leading-relaxed">
-                        <p class="font-bold text-stone-600 mb-0.5">小提醒</p>
-                        <p class="whitespace-pre-line">{{ brandInfo.waitReminder }}</p>
                     </div>
                 </div>
 
@@ -549,7 +557,9 @@
                 themeColor: '#9E5A5A'
             });
 
-            const marqueeData = ref({ text: '', showCount: false, count: 0 });
+            const marqueeData = ref({ text: '', showCount: false, count: 0, waitingCount: 0 });
+            const waitSettings = ref({ showWaitingCount: false, showEstimatedWait: false, estimatedWaitMinutes: 20 });
+            const pickupTimeUpdated = ref(false);
 
             const fullMenu = ref([]); 
             const menu = ref([]); 
@@ -572,6 +582,9 @@
             
             const isTrackingMode = ref(false);
             const trackedNumber = ref(null);
+            const trackedOrderKey = ref(null);
+            const myOrderFromNumberTracking = ref(false);
+            let trackedOrderUnsubscribe = null;
             const tempTrackInput = ref('');
             const trackError = ref('');
             const isTrackedNumberCalled = ref(false);
@@ -615,6 +628,17 @@
                 const hasActiveTracked = trackedNumber.value && !isTrackedNumberCalled.value;
                 return (hasActiveMyOrder || hasActiveTracked) && !isAppending.value;
             });
+            const formatPickupTime = (timestamp) => {
+                const value = Number(timestamp);
+                if (!value) return '';
+                return new Date(value).toLocaleString('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+            };
+            watch(() => ({ key: myOrder.value?.key, eta: myOrder.value?.estimatedPickupAt }), (nextValue, previousValue) => {
+                if (nextValue?.key && nextValue.key === previousValue?.key && nextValue.eta && Number(nextValue.eta) !== Number(previousValue.eta || 0)) {
+                    pickupTimeUpdated.value = true;
+                    setTimeout(() => { pickupTimeUpdated.value = false; }, 6000);
+                }
+            });
 
             onMounted(() => {
                 onValue(dbRef(db, '.info/connected'), (snap) => { isConnected.value = snap.val() === true; });
@@ -624,6 +648,9 @@
                         applyBrandThemeColor(brandInfo.value.themeColor);
                         document.title = (brandInfo.value.name || window.MARKET_CONFIG.shopName || '未命名商店') + " | 行動點餐";
                     }
+                });
+                onValue(dbRef(db, 'waitSettings'), snapshot => {
+                    if (snapshot.val()) waitSettings.value = { ...waitSettings.value, ...snapshot.val() };
                 }); 
  
                 onValue(dbRef(db, 'checkoutOptions'), s => {
@@ -702,6 +729,9 @@
                 if (savedTrack) {
                     trackedNumber.value = savedTrack; 
                     hasEnteredShop.value = true;
+                    const savedTrackedKey = localStorage.getItem(storageKey('market_tracked_order_key'));
+                    if (savedTrackedKey && !localStorage.getItem(storageKey('market_order_key'))) attachTrackedOrder(savedTrackedKey);
+                    else if (!localStorage.getItem(storageKey('market_order_key'))) attachTrackedOrderByNumber(savedTrack);
                 }
             });
 
@@ -974,6 +1004,14 @@
  
                 if (isSubmitting.value) return;
                 isSubmitting.value = true;
+                let currentWaitMinutes = Math.max(0, Number(waitSettings.value.estimatedWaitMinutes) || 0);
+                try {
+                    const waitSnapshot = await get(dbRef(db, 'waitSettings'));
+                    if (waitSnapshot.exists()) {
+                        waitSettings.value = { ...waitSettings.value, ...waitSnapshot.val() };
+                        currentWaitMinutes = Math.max(0, Math.min(600, Number(waitSnapshot.val().estimatedWaitMinutes) || 0));
+                    }
+                } catch (waitReadError) { console.warn('讀取最新等候時間失敗，暫用前台已同步設定：', waitReadError); }
                             
                 const audio = document.getElementById('pickupSound');
                 if (audio) { audio.volume = 0; audio.play().then(() => { audio.pause(); audio.currentTime = 0; }).catch(() => {}); }
@@ -981,7 +1019,7 @@
                 const newCartItems = [];
                 for (const cartKey in cart.value) {
                     const cItem = cart.value[cartKey];
-                    newCartItems.push({ id: cItem.item.id, name: cItem.item.name, price: cItem.price, qty: cItem.qty, options: cItem.options });
+                    newCartItems.push({ uid: 'item_' + Date.now() + '_' + Math.random().toString(36).slice(2, 9), id: cItem.item.id, name: cItem.item.name, price: cItem.price, qty: cItem.qty, options: cItem.options });
                 }
                 // 顧客送出訂單時先不扣庫存；由店員確認收款、進入製作中時才統一扣庫存。
                 
@@ -995,7 +1033,7 @@
                 if (isAppending.value && myOrder.value && myOrder.value.key) {
                     const addonData = {
                         number: myOrder.value.number, parentKey: myOrder.value.key, isAddon: true, items: newCartItems,
-                        checkoutOptions: chosenCheckoutOptions, total: finalTotal.value, status: 'pending', stockDeducted: false,
+                        checkoutOptions: chosenCheckoutOptions, total: finalTotal.value, originalTotal: finalTotal.value, originalBaseTotal: finalTotal.value, originalAddonTotal: 0, estimatedPickupAt: Date.now() + currentWaitMinutes * 60000, pickupTimeOffsetMinutes: 0, pickupTimeLocked: false, isScheduledOrder: false, status: 'pending', stockDeducted: false,
                         createdAt: serverTimestamp(), timeString: timeString, dateString: dateString
                     };
                     const newRef = push(ordersRef);
@@ -1023,6 +1061,13 @@
                     items: newCartItems, 
                     checkoutOptions: chosenCheckoutOptions, 
                     total: finalTotal.value,                
+                    originalTotal: finalTotal.value,
+                    originalBaseTotal: finalTotal.value,
+                    originalAddonTotal: 0,
+                    estimatedPickupAt: Date.now() + currentWaitMinutes * 60000,
+                    pickupTimeOffsetMinutes: 0,
+                    pickupTimeLocked: false,
+                    isScheduledOrder: false,
                     status: 'pending',
                     stockDeducted: false,
                     createdAt: serverTimestamp(), 
@@ -1075,6 +1120,10 @@
                 localStorage.removeItem(storageKey('market_order_key'));
                 localStorage.removeItem(storageKey('market_addon_key'));
                 localStorage.removeItem(storageKey('market_tracked_number'));
+                localStorage.removeItem(storageKey('market_tracked_order_key'));
+                if (trackedOrderUnsubscribe) { trackedOrderUnsubscribe(); trackedOrderUnsubscribe = null; }
+                trackedOrderKey.value = null;
+                myOrderFromNumberTracking.value = false;
             };
 
             const startNewOrder = () => {
@@ -1089,10 +1138,14 @@
                 localStorage.removeItem(storageKey('market_order_key'));
                 localStorage.removeItem(storageKey('market_addon_key'));
                 localStorage.removeItem(storageKey('market_tracked_number'));
+                localStorage.removeItem(storageKey('market_tracked_order_key'));
+                if (trackedOrderUnsubscribe) { trackedOrderUnsubscribe(); trackedOrderUnsubscribe = null; }
+                trackedOrderKey.value = null;
+                myOrderFromNumberTracking.value = false;
             };
 
             const cancelOrder = async () => {
-                if (!myOrder.value?.key || myOrder.value.status !== 'pending') return;
+                if (myOrderFromNumberTracking.value || !myOrder.value?.key || myOrder.value.status !== 'pending') return;
                 if (confirm('確定要直接取消這筆尚未付款的訂單嗎？取消後將直接移除訂單。')) {
                     try {
                         await update(dbRef(db), {
@@ -1109,7 +1162,7 @@
             };
 
             const requestCancellation = async () => {
-                if (!myOrder.value?.key || myOrder.value.status !== 'paid') return;
+                if (myOrderFromNumberTracking.value || !myOrder.value?.key || myOrder.value.status !== 'paid') return;
                 if (confirm('確定要提出取消申請嗎？送出後需由店員確認，並非立即取消。')) {
                     try {
                         const requestedAt = Date.now();
@@ -1123,6 +1176,42 @@
                 }
             };
 
+            const attachTrackedOrder = (orderKey) => {
+                if (!orderKey) return;
+                if (trackedOrderUnsubscribe) trackedOrderUnsubscribe();
+                trackedOrderKey.value = orderKey;
+                localStorage.setItem(storageKey('market_tracked_order_key'), orderKey);
+                trackedOrderUnsubscribe = onValue(dbRef(db, `pickupLookup/${orderKey}`), snapshot => {
+                    const data = snapshot.val();
+                    if (data) {
+                        myOrder.value = { ...data, key: snapshot.key };
+                        myOrderFromNumberTracking.value = true;
+                        hasEnteredShop.value = true;
+                    } else if (myOrderFromNumberTracking.value) {
+                        myOrder.value = null;
+                        myOrderFromNumberTracking.value = false;
+                        trackedOrderKey.value = null;
+                        localStorage.removeItem(storageKey('market_tracked_order_key'));
+                    }
+                }, error => { console.warn('讀取公開訂單追蹤資料失敗：', error); });
+            };
+            const attachTrackedOrderByNumber = async (number) => {
+                try {
+                    const pickupLookupRef = dbRef(db, 'pickupLookup');
+                    const q = query(pickupLookupRef, orderByChild('number'), equalTo(String(number)));
+                    const snapshot = await get(q);
+                    let matchedKey = null;
+                    let latestCreatedAt = -1;
+                    snapshot.forEach(child => {
+                        const record = child.val();
+                        if (!record || ['done', 'archived', 'cancelled'].includes(record.status)) return;
+                        const createdAt = Number(record.createdAt) || 0;
+                        if (createdAt >= latestCreatedAt) { latestCreatedAt = createdAt; matchedKey = child.key; }
+                    });
+                    if (matchedKey) attachTrackedOrder(matchedKey);
+                } catch (error) { console.warn('讀取取餐單號對應訂單失敗：', error); }
+            };
+
             const startTracking = async () => {
                 if (tempTrackInput.value) {
                     trackError.value = '';
@@ -1133,18 +1222,19 @@
                     
                     try {
                         const snapshot = await get(q);
-                        let isValidOrder = false;
-                        
+                        let matchedOrderKey = null;
+                        let latestCreatedAt = -1;
                         if (snapshot.exists()) {
                             snapshot.forEach((child) => {
                                 const order = child.val();
                                 if (!['done', 'archived', 'cancelled'].includes(order.status)) {
-                                    isValidOrder = true;
+                                    const createdAt = Number(order.createdAt) || 0;
+                                    if (createdAt >= latestCreatedAt) { latestCreatedAt = createdAt; matchedOrderKey = child.key; }
                                 }
                             });
                         }
                         
-                        if (!isValidOrder) {
+                        if (!matchedOrderKey) {
                             trackError.value = '目前沒有這個號碼喔，是不是記錯了呢';
                             return;
                         }
@@ -1157,6 +1247,7 @@
 
                         trackedNumber.value = inputNum;
                         localStorage.setItem(storageKey('market_tracked_number'), trackedNumber.value);
+                        if (!localStorage.getItem(storageKey('market_order_key'))) attachTrackedOrder(matchedOrderKey);
                         isTrackingMode.value = false;
                         tempTrackInput.value = '';
                         hasEnteredShop.value = true;
@@ -1171,6 +1262,10 @@
                 trackedNumber.value = null;
                 isTrackedNumberCalled.value = false;
                 localStorage.removeItem(storageKey('market_tracked_number'));
+                localStorage.removeItem(storageKey('market_tracked_order_key'));
+                if (trackedOrderUnsubscribe) { trackedOrderUnsubscribe(); trackedOrderUnsubscribe = null; }
+                trackedOrderKey.value = null;
+                if (myOrderFromNumberTracking.value) { myOrder.value = null; myOrderFromNumberTracking.value = false; }
             };
             
             const closePickupModal = () => {
@@ -1192,14 +1287,14 @@
             const getStatusPanelClass = (status) => ({ pending: 'bg-stone-100 text-stone-700', paid: 'bg-amber-50 text-amber-800', done: 'status-done', archived: 'status-done', cancel_requested: 'bg-amber-50 text-amber-800', cancelled: 'bg-stone-100 text-stone-600' }[status] || 'bg-stone-100 text-stone-700');
 
             return { 
-                brandInfo, marqueeData, 
+                brandInfo, marqueeData, waitSettings, pickupTimeUpdated, formatPickupTime,
                 groupedMenu, 
                 menu, cart, myOrder, isSubmitting, currentCallingNumber,
                 getItemCount, addToCart, removeFromCart, cartCount, cartTotal, submitOrder, getStatusText,
                 shopIsOpen, showDetails, isConfirming, openConfirmation,
                 resetOrder, cancelOrder, requestCancellation, showPickupModal, closePickupModal,
                 progressSteps, getProgressStep, getStatusIcon, getStatusDescription, getStatusBadgeClass, getStatusPanelClass,
-                isTrackingMode, tempTrackInput, startTracking, trackedNumber, isTrackedNumberCalled, stopTracking,
+                isTrackingMode, tempTrackInput, startTracking, trackedNumber, trackedOrderKey, myOrderFromNumberTracking, isTrackedNumberCalled, stopTracking,
                 hasEnteredShop, enterShop, trackError,
                 selectedItemForOptions, optSelections, isOptSelected, handleOptSelect, confirmAddOptions,
                 optionQty, changeOptionQty, canIncreaseOptionQty,

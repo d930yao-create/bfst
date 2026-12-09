@@ -117,8 +117,9 @@
 
         <main class="flex-1 overflow-hidden relative flex flex-col lg:flex-row p-2 gap-2 min-h-0">
             <section v-show="currentTab === 'pending' || isDesktop" class="flex-1 min-w-[220px] bg-white rounded-xl shadow-sm flex flex-col border-t-4 border-gray-400 overflow-hidden min-h-0 lg:flex">
-                <header class="p-2 bg-gray-100 font-bold text-stone-500 text-xs text-center flex justify-between px-2 flex-shrink-0">
-                    <span>待結帳</span><span class="bg-gray-200 px-2 rounded-full text-[10px]">{{ pendingOrders.length }}</span>
+                <header class="p-2 bg-gray-100 font-bold text-stone-500 text-xs flex items-center justify-between px-2 flex-shrink-0">
+                    <span>待結帳</span>
+                    <div class="flex items-center gap-2"><button @click="showBatchPickupModal = true" class="px-2 py-1 rounded-md bg-white border border-stone-200 text-stone-600 text-[10px] font-bold">批次調整時間</button><span class="bg-gray-200 px-2 rounded-full text-[10px]">{{ pendingOrders.length }}</span></div>
                 </header>
                 <div class="flex-1 overflow-y-auto p-2 space-y-2">
                     <div v-if="cancelRequestedOrders.length" class="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
@@ -147,11 +148,17 @@
                         <div>
                             <div class="flex justify-between items-center mb-2">
                                 <span class="font-bold text-xl text-stone-800">#{{ order.number }} <span v-if="order.isAddon" class="text-[10px] bg-orange-100 text-orange-600 px-2 py-1 rounded-full">加點單</span></span>
-                                <span class="text-[10px] bg-amber-100 text-amber-700 px-2 py-1 rounded-full font-bold">待結帳</span>
+                                <div class="flex items-center gap-1"><span v-if="order.isScheduledOrder" class="text-[10px] bg-amber-100 text-amber-800 px-2 py-1 rounded-full font-bold">預定單</span><span v-if="isPickupTimeLate(order)" class="text-[10px] bg-red-100 text-red-700 px-2 py-1 rounded-full font-bold">已到取餐時間</span><span class="text-[10px] bg-amber-100 text-amber-700 px-2 py-1 rounded-full font-bold">待結帳</span></div>
                             </div>
                             <div class="flex justify-between items-center border-b border-dashed border-stone-100 pb-2 mb-2">
                                 <span class="text-xs text-stone-400">{{ order.timeString }}</span>
-                                <span class="text-lg font-bold text-primary">${{ order.total }}</span>
+                                <button @click.stop="openOrderAmountModal(order)" class="text-xs font-bold text-primary border border-primary/20 bg-primary/5 rounded-lg px-2.5 py-1.5">訂單總額 ${{ Number(order.originalTotal ?? order.total ?? 0).toLocaleString('zh-TW') }}</button>
+                            </div>
+                            <div v-if="!order.isAddon" class="mb-2 flex items-center gap-2" @click.stop>
+                                <label class="text-[10px] text-stone-400 flex-shrink-0">預計取餐</label>
+                                <input type="datetime-local" :value="formatDateTimeLocal(order.estimatedPickupAt)" @change="saveOrderPickupTime(order, $event.target.value)" class="min-w-0 flex-1 bg-stone-50 border border-stone-200 rounded-md px-2 py-1.5 text-[11px]">
+                                <button v-if="!order.pickupTimeLocked" @click="lockOrderPickupTime(order)" class="px-2 py-1.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold whitespace-nowrap">鎖定預定單</button>
+                                <button v-else @click="unlockOrderPickupTime(order)" class="px-2 py-1.5 rounded-md bg-stone-100 text-stone-600 text-[10px] font-bold whitespace-nowrap">解除鎖定</button>
                             </div>
                             <div class="mt-2 space-y-1">
                                 <div v-for="(item, idx) in order.items" :key="item.uid || idx" class="flex justify-between items-start">
@@ -213,11 +220,12 @@
                 <header class="p-2 bg-red-50 text-primary flex-shrink-0 border-b border-red-100">
                     <div class="font-bold text-xs flex justify-between items-center px-1">
                         <div class="flex items-center gap-2"><span>製作中</span><span class="bg-red-100 px-2 py-0.5 rounded-full text-[10px]">{{ processingOrders.length }}</span></div>
-                        <button @click="showPrepStats = !showPrepStats" class="flex items-center gap-1 bg-white border border-red-200 px-2 py-1 rounded-md text-primary shadow-sm active:scale-95 transition-all">
-                            <span class="material-icons-round text-[14px]">kitchen</span><span class="text-[10px] font-bold">待製作餐點</span>
-                        </button>
+                        <div class="flex items-center gap-1">
+                            <button @click="showBatchPickupModal = true" class="flex items-center gap-1 bg-white border border-stone-200 px-2 py-1 rounded-md text-stone-600 shadow-sm active:scale-95"><span class="material-icons-round text-[14px]">schedule</span><span class="text-[10px] font-bold">批次調整時間</span></button>
+                            <button @click="showPrepStats = !showPrepStats" class="flex items-center gap-1 bg-white border border-red-200 px-2 py-1 rounded-md text-primary shadow-sm active:scale-95 transition-all"><span class="material-icons-round text-[14px]">kitchen</span><span class="text-[10px] font-bold">待製作餐點</span></button>
+                        </div>
                     </div>
-                    <p class="px-1 pt-1.5 text-[10px] font-medium text-rose-500">點選餐點可逐項標記已準備好，再次點選可取消。</p>
+                    <p class="px-1 pt-1.5 text-[10px] font-medium text-rose-500">點選餐點即可出餐一份；已出餐品項可在下方展開復原。</p>
                 </header>
                 
                 <div class="flex-1 overflow-y-auto p-2 space-y-2">
@@ -246,24 +254,30 @@
                                     <button @click="rejectCancellation(order)" class="flex-1 py-1.5 rounded-md bg-white border border-amber-300 text-amber-800">駁回申請</button>
                                 </div>
                             </div>
-                            <div class="mb-2 rounded-lg bg-white/80 border border-red-100 px-2.5 py-2">
-                                <div class="flex justify-between text-xs text-stone-500"><span>原始訂單金額</span><b class="text-stone-700">${{ getBaseOrderAmount(order).toLocaleString('zh-TW') }}</b></div>
-                                <div class="flex justify-between text-xs text-stone-500 mt-1"><span>加點訂單金額</span><b class="text-stone-700">${{ getAddonOrderAmount(order).toLocaleString('zh-TW') }}</b></div>
-                                <div class="flex justify-between text-sm font-bold text-primary mt-1 pt-1 border-t border-dashed border-red-100"><span>訂單總額</span><span>${{ Number(order.total || 0).toLocaleString('zh-TW') }}</span></div>
+                            <div class="mb-2 flex justify-between items-center gap-2">
+                                <button @click.stop="openOrderAmountModal(order)" class="px-3 py-2 rounded-lg bg-white border border-red-100 text-xs font-bold text-primary active:bg-red-50">訂單總額 ${{ Number(order.originalTotal ?? order.total ?? 0).toLocaleString('zh-TW') }}</button>
+                                <span v-if="order.isScheduledOrder" class="text-[10px] px-2 py-1 rounded-full bg-amber-100 text-amber-800 font-bold">預定單・{{ formatPickupTime(order.estimatedPickupAt) }}</span>
+                                <span v-if="isPickupTimeLate(order)" class="text-[10px] px-2 py-1 rounded-full bg-red-100 text-red-700 font-bold">已到取餐時間</span>
+                            </div>
+                            <div v-if="!order.isAddon" class="mb-2 flex items-center gap-2" @click.stop>
+                                <label class="text-[10px] text-stone-400 flex-shrink-0">預計取餐</label>
+                                <input type="datetime-local" :value="formatDateTimeLocal(order.estimatedPickupAt)" @change="saveOrderPickupTime(order, $event.target.value)" class="min-w-0 flex-1 bg-white border border-red-100 rounded-md px-2 py-1.5 text-[11px]">
+                                <button v-if="!order.pickupTimeLocked" @click="lockOrderPickupTime(order)" class="px-2 py-1.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold whitespace-nowrap">鎖定預定單</button>
+                                <button v-else @click="unlockOrderPickupTime(order)" class="px-2 py-1.5 rounded-md bg-stone-100 text-stone-600 text-[10px] font-bold whitespace-nowrap">解除鎖定</button>
                             </div>
                             <div class="space-y-0.5">
-                                <div v-for="entry in getMainOrderItems(order)" :key="entry.item.uid || entry.index" @click.stop="toggleItemReady(order, entry.index)" class="flex justify-between items-center px-2 py-1.5 rounded-md border bg-white/80 border-red-100/40" :class="entry.item.ready ? 'opacity-30 bg-stone-100 border-transparent' : ''">
-                                    <div class="flex flex-col min-w-0 flex-1 pr-2" :class="entry.item.ready ? 'line-through text-stone-400' : ''">
+                                <div v-for="entry in getMainOrderItems(order)" :key="entry.item.uid || entry.index" @click.stop="changeItemServed(order, entry.index, 1, entry.item)" class="flex justify-between items-center px-2 py-1.5 rounded-md border bg-white/80 border-red-100/40 active:bg-red-50">
+                                    <div class="flex flex-col min-w-0 flex-1 pr-2">
                                         <div class="text-sm font-bold text-stone-800">
                                             {{ entry.item.name }}
-                                            <span v-if="!entry.item.ready && (entry.item.readyQty || 0) > 0" class="bg-orange-100 text-orange-600 text-[10px] px-1.5 py-0.5 rounded ml-1 font-bold">已好 {{ entry.item.readyQty }}</span>
+                                            <span v-if="getServedItemQty(entry.item) > 0" class="bg-emerald-100 text-emerald-700 text-[10px] px-1.5 py-0.5 rounded ml-1 font-bold">已出 {{ getServedItemQty(entry.item) }}</span>
                                         </div>
                                         <span v-if="entry.item.options && entry.item.options.length" class="text-[10px] text-primary">{{ entry.item.options.join(', ') }}</span>
                                         <span v-if="entry.item.note || entry.item.remark" class="text-[10px] text-stone-400">備註：{{ entry.item.note || entry.item.remark }}</span>
                                     </div>
                                     <div class="flex items-center gap-1.5 flex-shrink-0">
-                                        <span class="text-sm font-bold text-stone-700" :class="entry.item.ready ? 'line-through text-stone-400' : ''">${{ (Number(entry.item.price) * Number(entry.item.qty || 0)).toLocaleString('zh-TW') }}</span>
-                                        <span class="text-sm font-bold text-stone-600 w-6 text-right" :class="entry.item.ready ? 'line-through' : ''">x{{ entry.item.qty }}</span>
+                                        <span class="text-sm font-bold text-stone-700">${{ (Number(entry.item.price) * getRemainingItemQty(entry.item)).toLocaleString('zh-TW') }}</span>
+                                        <span class="text-sm font-bold text-stone-600 w-8 text-right">x{{ getRemainingItemQty(entry.item) }}</span>
                                         <button v-if="order.status === 'paid'" @click.stop.prevent="openCancelSelector(order, 'main', entry.index)" class="p-1.5 rounded-md text-stone-300 hover:text-red-500 hover:bg-red-50" title="取消份數">
                                             <span class="material-icons-round text-base">delete_outline</span>
                                         </button>
@@ -275,6 +289,22 @@
                                 <div class="flex items-center justify-between gap-2">
                                     <div class="flex items-center gap-3"><button @click="adjustCancelQty(order,-1)" class="w-8 h-8 rounded-full bg-white border font-bold">−</button><b class="text-lg">{{ cancelSelection[order.key].qty }}</b><button @click="adjustCancelQty(order,1)" class="w-8 h-8 rounded-full bg-white border font-bold">＋</button><span class="text-xs text-stone-500">／ {{ order.items[cancelSelection[order.key].index]?.qty }} 份</span></div>
                                     <div class="flex gap-1"><button @click="cancelSelection[order.key]=null" class="px-2 py-1.5 text-xs rounded-md bg-white border">取消</button><button @click="confirmItemCancellation(order)" class="px-3 py-1.5 text-xs rounded-md bg-red-600 text-white font-bold">確認取消</button></div>
+                                </div>
+                            </div>
+                            <div v-if="(order.items || []).some(item => getServedItemQty(item) > 0)" class="mt-2 border border-emerald-100 rounded-lg bg-emerald-50/50 overflow-hidden" @click.stop>
+                                <button @click="expandedServedItems[order.key] = !expandedServedItems[order.key]" class="w-full px-3 py-2 flex items-center justify-between text-xs font-bold text-emerald-800">
+                                    <span>已出餐（{{ (order.items || []).reduce((sum, item) => sum + getServedItemQty(item), 0) }} 份）</span>
+                                    <span class="material-icons-round text-base">{{ expandedServedItems[order.key] ? 'expand_less' : 'expand_more' }}</span>
+                                </button>
+                                <div v-if="expandedServedItems[order.key]" class="px-2 pb-2 space-y-1">
+                                    <div v-for="(item, servedIndex) in (order.items || [])" :key="item.uid || servedIndex" v-show="getServedItemQty(item) > 0" class="flex items-center justify-between gap-2 bg-white rounded-md border border-emerald-100 px-2 py-1.5">
+                                        <div class="min-w-0 text-xs text-stone-600">
+                                            <span class="line-through">{{ item.name }}</span>
+                                            <span class="ml-1 text-emerald-700 font-bold">已出 {{ getServedItemQty(item) }} 份</span>
+                                            <span v-if="item.options && item.options.length" class="block text-[10px] text-stone-400">{{ item.options.join(', ') }}</span>
+                                        </div>
+                                        <button @click="changeItemServed(order, servedIndex, -1, item)" class="flex-shrink-0 px-2.5 py-1.5 rounded-md bg-white border border-emerald-200 text-emerald-800 text-[11px] font-bold">復原一份</button>
+                                    </div>
                                 </div>
                             </div>
                             <div v-if="order.checkoutOptions && order.checkoutOptions.length > 0" class="mt-1 space-y-0.5">
@@ -292,14 +322,14 @@
                                     <div class="flex items-baseline gap-2"><span class="font-bold text-xs">＋ 加點單</span><span class="text-[10px] text-stone-400">{{ addon.timeString || '' }}</span></div>
                                     <span class="text-[10px] px-2 py-0.5 rounded-full font-bold" :class="addon.paymentMethod === 'LINE Pay' ? 'bg-emerald-100 text-emerald-700' : 'bg-stone-100 text-stone-600'">{{ addon.paymentMethod || '現金' }}</span>
                                 </div>
-                                <div v-for="(item, idx) in (addon.items || [])" :key="idx" @click.stop="toggleAddonItemReady(order, addon.key, idx)" role="button" class="flex justify-between items-center gap-3 mb-0.5 px-2 py-1.5 rounded-md border border-rose-100/70 bg-white/80 active:scale-[0.99]" :class="item.ready ? 'opacity-40 bg-stone-100' : ''">
+                                <div v-for="(item, idx) in (addon.items || [])" :key="item.uid || idx" v-show="getRemainingItemQty(item) > 0" @click.stop="changeAddonItemServed(order, addon.key, idx, 1, item)" role="button" class="flex justify-between items-center gap-3 mb-0.5 px-2 py-1.5 rounded-md border border-rose-100/70 bg-white/80 active:bg-rose-50">
                                     <div class="min-w-0 flex-1">
-                                        <span class="font-bold text-base" :class="item.ready ? 'line-through text-stone-400' : 'text-stone-800'">{{ item.name }}<small v-if="!item.ready && (item.readyQty || 0) > 0" class="ml-1 text-[10px] text-rose-600">已好 {{ item.readyQty }}</small></span>
+                                        <span class="font-bold text-base text-stone-800">{{ item.name }}<small v-if="getServedItemQty(item) > 0" class="ml-1 text-[10px] text-emerald-700">已出 {{ getServedItemQty(item) }}</small></span>
                                         <span v-if="item.note || item.remark" class="block text-[10px] text-stone-400">備註：{{ item.note || item.remark }}</span>
                                     </div>
                                     <div class="flex items-center gap-2 flex-shrink-0">
-                                        <b class="text-sm" :class="item.ready ? 'line-through text-stone-400' : 'text-stone-700'">${{ (Number(item.price) * Number(item.qty || 0)).toLocaleString('zh-TW') }}</b>
-                                        <b class="text-sm" :class="item.ready ? 'line-through text-stone-400' : 'text-stone-600'">×{{ item.qty }}</b>
+                                        <b class="text-sm text-stone-700">${{ (Number(item.price) * getRemainingItemQty(item)).toLocaleString('zh-TW') }}</b>
+                                        <b class="text-sm text-stone-600">×{{ getRemainingItemQty(item) }}</b>
                                         <button v-if="order.status === 'paid'" @click.stop.prevent="openCancelSelector(order, 'addon', idx, addon.key)" class="p-1.5 rounded-md text-stone-300 hover:text-red-500 hover:bg-red-50" title="取消份數">
                                             <span class="material-icons-round text-base">delete_outline</span>
                                         </button>
@@ -366,16 +396,16 @@
                             目前沒有待做品項
                         </div>
                         
-                        <div v-for="stat in preparationStats" :key="stat.baseName" class="bg-white rounded-lg border border-stone-200 shadow-sm overflow-hidden transition-all">
+                        <div v-for="stat in preparationStats" :key="stat.statKey" class="bg-white rounded-lg border border-stone-200 shadow-sm overflow-hidden transition-all">
                             
-                            <div @click="(stat.details.length > 1 || stat.details[0].option !== '基本 / 原味') ? togglePrepItem(stat.baseName) : null" 
+                            <div @click="(stat.details.length > 1 || stat.details[0].option !== '基本 / 原味') ? togglePrepItem(stat.statKey) : null"
                                  class="flex justify-between items-center p-2.5 transition-colors"
                                  :class="(stat.details.length > 1 || stat.details[0].option !== '基本 / 原味') ? 'cursor-pointer hover:bg-stone-50' : ''">
                                 
                                 <div class="flex items-center gap-1.5 min-w-0 flex-1">
                                     <span v-if="stat.details.length > 1 || stat.details[0].option !== '基本 / 原味'" 
                                           class="material-icons-round text-stone-300 text-sm transition-transform" 
-                                          :class="expandedPrepItems[stat.baseName] ? 'rotate-180 text-primary' : ''">expand_more</span>
+                                          :class="expandedPrepItems[stat.statKey] ? 'rotate-180 text-primary' : ''">expand_more</span>
                                     <span v-else class="w-[14px]"></span>
                                     
                                     <span class="text-sm font-bold text-stone-700 truncate">{{ stat.baseName }}</span>
@@ -383,7 +413,7 @@
                                 <span class="text-sm font-bold text-white bg-primary w-7 h-7 flex flex-shrink-0 items-center justify-center rounded-full shadow-sm">{{ stat.totalQty }}</span>
                             </div>
                             
-                            <div v-show="expandedPrepItems[stat.baseName]" class="bg-stone-50 border-t border-stone-100 p-2 space-y-1.5 animate-[fadeIn_0.2s_ease-out]">
+                            <div v-show="expandedPrepItems[stat.statKey]" class="bg-stone-50 border-t border-stone-100 p-2 space-y-1.5 animate-[fadeIn_0.2s_ease-out]">
                                 <div v-for="detail in stat.details" :key="detail.option" class="flex justify-between items-start text-xs px-1">
                                     <span class="text-stone-600 flex-1 pr-2 leading-tight" :class="detail.option === '基本 / 原味' ? 'opacity-60' : 'font-bold text-primary'">{{ detail.option }}</span>
                                     <span class="font-bold text-stone-500 flex-shrink-0 w-8 text-right bg-white border border-stone-200 rounded px-1 shadow-sm">x {{ detail.qty }}</span>
@@ -617,6 +647,15 @@
                     </section>
 
                     <section class="bg-white p-5 rounded-xl shadow-sm border border-stone-200">
+                        <h3 class="font-bold text-stone-800 mb-4 flex items-center gap-2"><span class="material-icons-round text-primary">schedule</span> 等候資訊設定</h3>
+                        <div class="space-y-3">
+                            <label class="flex items-center justify-between gap-3 p-3 rounded-lg bg-stone-50 border border-stone-100"><div><p class="text-sm font-bold text-stone-700">前台顯示等候單數</p><p class="text-[10px] text-stone-400">自動計算尚未完成的訂單數</p></div><input type="checkbox" v-model="waitSettings.showWaitingCount" class="w-5 h-5 accent-primary"></label>
+                            <label class="flex items-center justify-between gap-3 p-3 rounded-lg bg-stone-50 border border-stone-100"><div><p class="text-sm font-bold text-stone-700">前台顯示預估等候時間</p><p class="text-[10px] text-stone-400">顯示店家設定的預估分鐘數及個別訂單時間</p></div><input type="checkbox" v-model="waitSettings.showEstimatedWait" class="w-5 h-5 accent-primary"></label>
+                            <div><label class="block text-xs font-bold text-stone-500 mb-1">全店預估等候時間（分鐘）</label><input type="number" min="0" max="600" step="1" inputmode="numeric" v-model.number="waitSettings.estimatedWaitMinutes" class="w-full bg-stone-50 border border-stone-200 rounded-lg p-2.5 text-sm font-bold outline-none focus:border-primary"><p class="text-[10px] text-stone-400 mt-1">只影響新訂單及未鎖定的一般訂單；已鎖定預定單保留原時間。</p></div>
+                        </div>
+                    </section>
+
+                    <section class="bg-white p-5 rounded-xl shadow-sm border border-stone-200">
                         <h3 class="font-bold text-stone-800 mb-4 flex items-center gap-2">
                             <span class="material-icons-round text-primary">storefront</span> 品牌視覺設定
                         </h3>
@@ -718,12 +757,12 @@
             <button class="w-8 h-4 rounded-full flex items-center p-0.5 transition-colors" :class="item.isStockLimited ? 'bg-blue-500 justify-end' : 'bg-stone-300 justify-start'"><div class="w-3 h-3 bg-white rounded-full shadow-sm"></div></button>
             <span class="text-[10px] font-bold" :class="item.isStockLimited ? 'text-blue-600' : 'text-stone-400'">{{ item.isStockLimited ? '庫存' : '庫存設定' }}</span>
         </div>
-        <input v-if="item.isStockLimited" type="number" inputmode="numeric" v-model="item.stock" @input="Number(item.stock) > 0 ? item.active = true : null" class="w-12 h-6 bg-stone-50 border border-stone-200 rounded px-1 text-[11px] font-bold text-center outline-none focus:border-primary shadow-sm" placeholder="數量">
+        <input v-if="item.isStockLimited" type="number" inputmode="numeric" v-model="item.stock" @input="restoreAutoDisabledStockItem(item)" class="w-12 h-6 bg-stone-50 border border-stone-200 rounded px-1 text-[11px] font-bold text-center outline-none focus:border-primary shadow-sm" placeholder="數量">
     </div>
 
     <div class="w-px h-4 bg-stone-200"></div>
 
-    <div class="flex items-center gap-1.5 cursor-pointer" @click="item.active = !item.active">
+    <div class="flex items-center gap-1.5 cursor-pointer" @click="toggleMenuItemActive(item)">
         <button class="w-8 h-4 rounded-full flex items-center p-0.5 transition-colors" :class="item.active ? 'bg-green-500 justify-end' : 'bg-stone-300 justify-start'"><div class="w-3 h-3 bg-white rounded-full shadow-sm"></div></button>
         <span class="text-[10px] font-bold" :class="item.active ? 'text-green-600' : 'text-stone-400'">{{ item.active ? '販售中' : '停售' }}</span>
     </div>
@@ -911,6 +950,33 @@
             <button @click="addCheckoutGroup" class="w-full py-3 border-2 border-dashed border-stone-300 text-stone-500 rounded-xl text-sm font-bold hover:bg-stone-50 flex items-center justify-center gap-1"><span class="material-icons-round text-base">add</span> 新增結帳服務群組</button>
         </div>
     </section>
+
+<section class="bg-white rounded-xl shadow-sm border border-stone-200 overflow-hidden mt-4">
+    <header @click="activeCategoryTab = activeCategoryTab === 'prepAlerts' ? '' : 'prepAlerts'" class="p-4 bg-stone-50 flex justify-between items-center cursor-pointer">
+        <h3 class="font-bold text-stone-800 flex items-center gap-2"><span class="material-icons-round text-stone-500">notifications_active</span> 延遲提醒規則</h3>
+        <span class="material-icons-round text-stone-400" :class="activeCategoryTab === 'prepAlerts' ? 'rotate-180' : ''">expand_more</span>
+    </header>
+    <div v-show="activeCategoryTab === 'prepAlerts'" class="p-4 border-t border-stone-100 space-y-3">
+        <p class="text-[11px] text-stone-400">依尚未出餐的份數計算。每條規則獨立提醒；低於門檻後再次達標，才會重新提醒。</p>
+        <article v-for="rule in prepAlertRules" :key="rule.id" class="p-3 rounded-xl border border-stone-200 bg-stone-50 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+                <select v-model="rule.type" class="flex-1 min-w-0 bg-white border border-stone-200 rounded-lg px-2 py-2 text-xs font-bold"><option value="single">單一商品</option><option value="group">多個商品合計</option><option value="all">全商品合計</option></select>
+                <label class="flex items-center gap-1 text-[10px] text-stone-500 whitespace-nowrap"><input type="checkbox" v-model="rule.active" class="accent-primary">啟用</label>
+                <button @click="removePrepAlertRule(rule.id)" class="p-1.5 text-stone-300" aria-label="刪除提醒規則"><span class="material-icons-round text-base">delete_outline</span></button>
+            </div>
+            <div v-if="rule.type === 'single'">
+                <label class="block text-[10px] text-stone-500 mb-1">選擇商品</label>
+                <select v-model="rule.itemId" class="w-full bg-white border border-stone-200 rounded-lg px-2 py-2 text-xs"><option value="">請選擇商品</option><option v-for="item in menuSettings" :key="item.id" :value="String(item.id)">{{ item.name }}</option></select>
+            </div>
+            <div v-else-if="rule.type === 'group'" class="max-h-36 overflow-y-auto bg-white border border-stone-200 rounded-lg p-2 grid grid-cols-2 gap-2">
+                <label v-for="item in menuSettings" :key="item.id" class="flex items-center gap-1.5 text-xs text-stone-600"><input type="checkbox" :checked="(rule.itemIds || []).includes(String(item.id))" @change="togglePrepAlertProduct(rule, item.id, $event.target.checked)" class="accent-primary">{{ item.name }}</label>
+            </div>
+            <div class="flex items-center gap-2"><label class="text-xs text-stone-500 flex-1">未出餐份數達到</label><input type="number" min="1" step="1" inputmode="numeric" v-model.number="rule.threshold" class="w-20 bg-white border border-stone-200 rounded-lg px-2 py-2 text-sm text-center font-bold"><span class="text-xs text-stone-500">份提醒</span></div>
+            <p class="text-[10px] text-stone-400">目前達標數量：{{ getPrepAlertRuleCount(rule) }} 份</p>
+        </article>
+        <button @click="addPrepAlertRule" class="w-full py-3 rounded-xl border-2 border-dashed border-stone-300 text-stone-500 text-sm font-bold">＋ 新增延遲提醒規則</button>
+    </div>
+</section>
 
 <section class="bg-white rounded-xl shadow-sm border border-stone-200 overflow-hidden mt-4">
     <header @click="activeCategoryTab = activeCategoryTab === 'images' ? '' : 'images'" class="p-4 bg-stone-50 flex justify-between items-center cursor-pointer hover:bg-stone-100 transition-colors">
@@ -1119,6 +1185,48 @@
         </section>
     </div>
 
+    <div v-if="showBatchPickupModal" class="fixed inset-0 bg-black/60 z-[96] flex items-end sm:items-center justify-center p-3" @click.self="showBatchPickupModal=false">
+        <section class="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden">
+            <header class="p-4 bg-stone-800 text-white flex items-center justify-between"><div><h3 class="font-bold">批次調整預計取餐時間</h3><p class="text-xs text-stone-300 mt-1">只調整未鎖定的一般訂單</p></div><button @click="showBatchPickupModal=false" class="w-9 h-9 rounded-full bg-white/10"><span class="material-icons-round">close</span></button></header>
+            <div class="p-4 space-y-3">
+                <div class="grid grid-cols-2 gap-2"><button @click="batchPickupMode='shift'" class="py-2 rounded-lg border text-sm font-bold" :class="batchPickupMode==='shift' ? 'bg-primary text-white border-primary' : 'bg-stone-50 text-stone-600 border-stone-200'">提前／延後分鐘數</button><button @click="batchPickupMode='set'" class="py-2 rounded-lg border text-sm font-bold" :class="batchPickupMode==='set' ? 'bg-primary text-white border-primary' : 'bg-stone-50 text-stone-600 border-stone-200'">統一設定時間</button></div>
+                <div v-if="batchPickupMode==='shift'"><label class="block text-xs text-stone-500 font-bold mb-1">分鐘數（正數延後、負數提前）</label><input type="number" inputmode="numeric" v-model.number="batchPickupMinutes" class="w-full border border-stone-200 bg-stone-50 rounded-lg p-3 text-sm"></div>
+                <div v-else><label class="block text-xs text-stone-500 font-bold mb-1">統一預計取餐時間</label><input type="datetime-local" v-model="batchPickupTime" class="w-full border border-stone-200 bg-stone-50 rounded-lg p-3 text-sm"></div>
+                <p class="text-[10px] text-stone-400">已鎖定的預定單不會被修改；若與其他鎖定時間產生先後衝突，系統會提醒。</p>
+                <div class="flex gap-2"><button @click="showBatchPickupModal=false" class="flex-1 py-2.5 rounded-lg border border-stone-200 text-stone-600 text-sm font-bold">取消</button><button @click="applyBatchPickupAdjustment" class="flex-1 py-2.5 rounded-lg bg-primary text-white text-sm font-bold">套用調整</button></div>
+            </div>
+        </section>
+    </div>
+
+    <div v-if="showOrderAmountModal && selectedAmountOrder" class="fixed inset-0 bg-black/60 z-[95] flex items-end sm:items-center justify-center p-3" @click.self="showOrderAmountModal=false">
+        <section class="w-full max-w-md max-h-[82vh] bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+            <header class="p-4 bg-stone-800 text-white flex items-center justify-between">
+                <div><h3 class="font-bold">訂單總額</h3><p class="text-xs text-stone-300 mt-1">#{{ selectedAmountOrder.number }}</p></div>
+                <button @click="showOrderAmountModal=false" class="w-9 h-9 rounded-full bg-white/10 text-white" aria-label="關閉"><span class="material-icons-round">close</span></button>
+            </header>
+            <div class="p-4 overflow-y-auto space-y-3">
+                <div class="rounded-xl border border-stone-200 p-3 space-y-2">
+                    <div class="flex justify-between text-sm"><span class="text-stone-500">原始訂單金額</span><b>${{ Number(selectedAmountOrder.originalBaseTotal ?? getBaseOrderAmount(selectedAmountOrder)).toLocaleString('zh-TW') }}</b></div>
+                    <div class="flex justify-between text-sm"><span class="text-stone-500">加點金額</span><b>${{ Number(selectedAmountOrder.originalAddonTotal ?? getAddonOrderAmount(selectedAmountOrder)).toLocaleString('zh-TW') }}</b></div>
+                    <div class="flex justify-between text-sm"><span class="text-stone-500">退款總額</span><b class="text-orange-700">-${{ getOrderRefundTotal(selectedAmountOrder).toLocaleString('zh-TW') }}</b></div>
+                    <div class="flex justify-between text-base font-bold border-t border-dashed border-stone-200 pt-2"><span>原始訂單合計</span><span class="text-primary">${{ Number(selectedAmountOrder.originalTotal ?? selectedAmountOrder.total ?? 0).toLocaleString('zh-TW') }}</span></div>
+                    <div class="flex justify-between text-sm font-bold"><span>扣除已完成退款後</span><span>${{ Math.max(0, Number(selectedAmountOrder.originalTotal ?? selectedAmountOrder.total ?? 0) - getCompletedRefundTotal(selectedAmountOrder)).toLocaleString('zh-TW') }}</span></div>
+                </div>
+                <div>
+                    <h4 class="text-xs font-bold text-stone-500 mb-2">退款紀錄（不覆蓋原始交易）</h4>
+                    <div v-if="getRefundRecords(selectedAmountOrder).length" class="space-y-2">
+                        <div v-for="record in getRefundRecords(selectedAmountOrder)" :key="record.id" class="rounded-lg border border-orange-100 bg-orange-50/50 p-3">
+                            <div class="flex justify-between gap-2"><b class="text-xs text-stone-700">{{ (record.items || []).map(item => item.name + ' ×' + item.qty).join('、') || record.label || '退款項目' }}</b><b class="text-sm text-orange-700">${{ Number(record.amount || 0).toLocaleString('zh-TW') }}</b></div>
+                            <p class="text-[10px] text-stone-500 mt-1">{{ formatRecordTime(record.createdAt) }}・{{ record.method || record.sourcePaymentMethod || selectedAmountOrder.paymentMethod || '未記錄' }}</p>
+                            <p class="text-[10px] font-bold mt-1" :class="record.status === 'completed' ? 'text-emerald-700' : 'text-orange-700'">{{ record.status === 'completed' ? '已完成退款' : '待退款' }}<span v-if="record.completedAt">・{{ formatRecordTime(record.completedAt) }}</span></p>
+                        </div>
+                    </div>
+                    <p v-else class="text-xs text-stone-400 text-center py-5 bg-stone-50 rounded-lg">目前沒有退款紀錄</p>
+                </div>
+            </div>
+        </section>
+    </div>
+
     <div v-if="showSearchModal" class="fixed inset-0 bg-black/60 z-[80] flex items-end sm:items-center justify-center p-0 sm:p-4 backdrop-blur-sm" @click.self="showSearchModal=false">
         <section class="bg-[#FDFBF7] w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl flex flex-col h-[85vh] sm:h-[75vh] shadow-2xl animate-[slideUp_0.3s_ease-out] overflow-hidden">
             <header class="bg-stone-800 p-4 text-white flex justify-between items-center flex-shrink-0">
@@ -1261,6 +1369,18 @@
  
 const isConnected = ref(true);
 const showLowStockModal = ref(false);
+const restoreAutoDisabledStockItem = (item) => {
+    if (item && Number(item.stock) > 0 && item.stockAutoDisabled === true) {
+        item.active = true;
+        delete item.stockAutoDisabled;
+    }
+};
+const toggleMenuItemActive = (item) => {
+    if (!item) return;
+    item.active = !item.active;
+    // 店員手動切換上／下架後，清除自動下架標記，避免日後補貨覆蓋手動停售決定。
+    delete item.stockAutoDisabled;
+};
 const lowStockItems = computed(() => menuSettings.value.filter(item =>
     (item.active !== false || item.stockAutoDisabled === true) && item.stock !== null && item.stock !== undefined && item.stock !== '' && Number(item.stock) >= 0 && Number(item.stock) <= 5
 ));
@@ -1388,6 +1508,21 @@ const moveCategoryDown = (idx) => {
             const isDesktop = ref(window.innerWidth >= 1024);
             const showPrepStats = ref(false); 
             const expandedPrepItems = ref({});
+            const expandedServedItems = ref({});
+            const waitSettings = ref({ showWaitingCount: false, showEstimatedWait: false, estimatedWaitMinutes: 20 });
+            const savedWaitMinutes = ref(20);
+            const showBatchPickupModal = ref(false);
+            const batchPickupMode = ref('shift');
+            const batchPickupMinutes = ref(5);
+            const batchPickupTime = ref('');
+            const prepAlertRules = ref([]);
+            const savedPrepAlertRules = ref([]);
+            const isOrdersLoaded = ref(false);
+            const arePrepAlertRulesLoaded = ref(false);
+            let isEvaluatingPrepAlerts = false;
+            let prepAlertEvaluationQueued = false;
+            const currentTime = ref(Date.now());
+            setInterval(() => { currentTime.value = Date.now(); }, 30000);
             const sharedImageLibrary = ref([]);
             const showImagePicker = ref(false);
             const imagePickerTarget = ref(null);
@@ -1407,6 +1542,8 @@ const moveCategoryDown = (idx) => {
             watch(() => brandSettings.value.themeColor, color => applyBrandThemeColor(color), { immediate: true });
 
             const menuSettings = ref([]); 
+            const isMenuLoaded = ref(false);
+            const menuStockBaseline = ref({});
             const menuCategories = ref([]); 
             const newCategory = ref('');
             
@@ -1416,6 +1553,8 @@ const moveCategoryDown = (idx) => {
             const checkoutGroups = ref([]);
 
             const showSearchModal = ref(false); 
+            const showOrderAmountModal = ref(false);
+            const selectedAmountOrder = ref(null);
             const searchQuery = ref(''); 
             const searchStatus = ref('all'); 
 
@@ -1464,7 +1603,19 @@ const moveCategoryDown = (idx) => {
                                     number: String(order.number ?? ''),
                                     status: order.status || 'pending',
                                     dateString: order.dateString || '',
-                                    createdAt: typeof order.createdAt === 'number' ? order.createdAt : 0
+                                    createdAt: typeof order.createdAt === 'number' ? order.createdAt : 0,
+                                    total: Number(order.total) || 0,
+                                    checkoutOptions: Array.isArray(order.checkoutOptions) ? order.checkoutOptions : [],
+                                    estimatedPickupAt: Number(order.estimatedPickupAt) || null,
+                                    isScheduledOrder: order.isScheduledOrder === true,
+                                    items: (order.items || []).filter(Boolean).map(item => ({
+                                        name: item.name || '',
+                                        qty: Number(item.qty) || 0,
+                                        servedQty: Math.max(0, Math.min(Number(item.qty) || 0, Number(item.servedQty) || 0)),
+                                        price: Number(item.price) || 0,
+                                        options: Array.isArray(item.options) ? item.options : [],
+                                        note: item.note || item.remark || ''
+                                    }))
                                 };
                                 nextPickupLookup[key] = lookupRecord;
                                 if (JSON.stringify(previousPickupLookup[key]) !== JSON.stringify(lookupRecord)) {
@@ -1487,6 +1638,7 @@ const moveCategoryDown = (idx) => {
 
                             filterOrdersByDate();
                             updateMarqueeCount();
+                            isOrdersLoaded.value = true;
                         });
                         
                         onValue(rawDbRef(db, 'sharedImageLibrary'), s => {
@@ -1501,6 +1653,25 @@ const moveCategoryDown = (idx) => {
                                 brandSettings.value = { ...brandSettings.value, ...s.val() };
                                 shopName.value = s.val().name || window.MARKET_CONFIG.shopName;
                             }
+                        });
+                        onValue(dbRef(db, 'waitSettings'), s => {
+                            const value = s.val() || {};
+                            waitSettings.value = { ...waitSettings.value, ...value };
+                            savedWaitMinutes.value = Math.max(0, Number(value.estimatedWaitMinutes ?? 20) || 0);
+                            updateMarqueeCount();
+                        });
+                        onValue(dbRef(db, 'prepAlertRules'), s => {
+                            const raw = s.val() || [];
+                            const rules = Array.isArray(raw) ? raw : Object.values(raw);
+                            const normalizedRules = rules.filter(rule => rule && typeof rule === 'object').map(rule => ({
+                                ...rule,
+                                itemIds: Array.isArray(rule.itemIds) ? rule.itemIds.map(String) : [],
+                                threshold: Math.max(1, Number(rule.threshold) || 1),
+                                active: rule.active !== false
+                            }));
+                            prepAlertRules.value = normalizedRules.map(rule => ({ ...rule, itemIds: [...rule.itemIds] }));
+                            savedPrepAlertRules.value = normalizedRules;
+                            arePrepAlertRulesLoaded.value = true;
                         });
 
                         onValue(dbRef(db, 'menuCategories'), s => menuCategories.value = s.val() || []);
@@ -1527,8 +1698,15 @@ const moveCategoryDown = (idx) => {
                             checkoutGroups.value = Array.from(grouped.values());
                         });
                         onValue(dbRef(db, 'menu'), s => {
-                            const data = s.val();
-                            if (data) {
+                            const raw = s.val();
+                            if (raw) {
+                                const data = Array.isArray(raw) ? raw.filter(Boolean) : Object.values(raw).filter(Boolean);
+                                menuStockBaseline.value = Object.fromEntries(data.filter(item => item.id !== undefined && item.id !== null).map(item => [String(item.id), {
+                                    stock: item.stock,
+                                    active: item.active,
+                                    stockAutoDisabled: item.stockAutoDisabled,
+                                    isStockLimited: item.stock !== null && item.stock !== undefined && item.stock !== ''
+                                }]));
                                 menuSettings.value = data.map(item => ({
                                     ...item, 
                                     category: item.category || '',
@@ -1536,7 +1714,11 @@ const moveCategoryDown = (idx) => {
                                     appliedSharedGroups: item.appliedSharedGroups || [],
                                     isStockLimited: item.stock !== null && item.stock !== undefined && item.stock !== ''
                                 }));
+                            } else {
+                                menuSettings.value = [];
+                                menuStockBaseline.value = {};
                             }
+                            isMenuLoaded.value = true;
                         });
                         onValue(dbRef(db, 'marqueeData'), s => {
                             if (s.val()) { marqueeSettings.value.text = s.val().text || ''; marqueeSettings.value.showCount = s.val().showCount || false; }
@@ -1567,7 +1749,13 @@ const moveCategoryDown = (idx) => {
             
             const pendingOrders = computed(() => filteredOrders.value.filter(o => o.status === 'pending').sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)));
             const cancelRequestedOrders = computed(() => filteredOrders.value.filter(o => o.status === 'cancel_requested').sort((a,b)=>(a.cancellationRequestedAt||a.createdAt||0)-(b.cancellationRequestedAt||b.createdAt||0)));
-            const processingOrders = computed(() => filteredOrders.value.filter(o => o.status === 'paid' || o.status === 'cancel_requested').sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)));
+            const processingOrders = computed(() => filteredOrders.value.filter(o => o.status === 'paid' || o.status === 'cancel_requested').sort((a,b) => {
+                const aDue = !!a.isScheduledOrder && Number(a.estimatedPickupAt) > 0 && Number(a.estimatedPickupAt) <= currentTime.value && (a.items || []).some(item => getRemainingItemQty(item) > 0);
+                const bDue = !!b.isScheduledOrder && Number(b.estimatedPickupAt) > 0 && Number(b.estimatedPickupAt) <= currentTime.value && (b.items || []).some(item => getRemainingItemQty(item) > 0);
+                if (aDue !== bDue) return aDue ? -1 : 1;
+                if (aDue && bDue) return Number(a.estimatedPickupAt) - Number(b.estimatedPickupAt);
+                return (a.createdAt || 0) - (b.createdAt || 0);
+            }));
             const historyOrders = computed(() => filteredOrders.value.filter(o => o.status === 'done' || o.status === 'archived').sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)));
             const readyToPickupOrders = computed(() => filteredOrders.value.filter(o => o.status === 'done').sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)));
             const cancelledOrders = computed(() => filteredOrders.value.filter(o => o.status === 'cancelled').sort((a,b)=>(Number(b.cancelledAt || b.lastRefundCompletedAt || b.createdAt || 0) - Number(a.cancelledAt || a.lastRefundCompletedAt || a.createdAt || 0))));
@@ -1619,7 +1807,16 @@ const moveCategoryDown = (idx) => {
                 const todayOrders = allOrders.value.filter(order => order.dateString === `${new Date().getFullYear()}/${(new Date().getMonth()+1).toString().padStart(2,'0')}/${new Date().getDate().toString().padStart(2,'0')}`);
                 return todayOrders.filter(o => o.status === 'paid' || o.status === 'cancel_requested').length;
             });
-            const updateMarqueeCount = () => { if (marqueeSettings.value.showCount) update(dbRef(db), { 'marqueeData/count': waitingOrdersCount.value }); };
+            const waitingOrdersTotalCount = computed(() => {
+                const today = `${new Date().getFullYear()}/${String(new Date().getMonth()+1).padStart(2,'0')}/${String(new Date().getDate()).padStart(2,'0')}`;
+                return allOrders.value.filter(order => !order.isAddon && order.dateString === today && ['pending', 'paid', 'cancel_requested'].includes(order.status)).length;
+            });
+            const updateMarqueeCount = () => {
+                const updates = {};
+                if (marqueeSettings.value.showCount) updates['marqueeData/count'] = waitingOrdersCount.value;
+                if (waitSettings.value.showWaitingCount) updates['marqueeData/waitingCount'] = waitingOrdersTotalCount.value;
+                if (Object.keys(updates).length) update(dbRef(db), updates);
+            };
 
 const openImagePicker = (item) => { imagePickerTarget.value = item; showImagePicker.value = true; };
 const closeImagePicker = () => { showImagePicker.value = false; imagePickerTarget.value = null; };
@@ -1663,6 +1860,7 @@ const deleteLibraryImage = async (image) => {
 };
 
 const saveFrontEndSettings = async () => {
+    if (!isMenuLoaded.value) { alert('菜單資料仍在載入，請稍候再同步，避免覆蓋既有商品。'); return; }
     const cleanShopName = String(brandSettings.value.name || '').trim().slice(0, 20);
     if (!cleanShopName) {
         alert('請先填寫店鋪名稱，再同步更新。');
@@ -1694,23 +1892,94 @@ const saveFrontEndSettings = async () => {
         return processedItem;
     });
 
+    const nextWaitMinutes = Math.max(0, Math.min(600, Math.floor(Number(waitSettings.value.estimatedWaitMinutes) || 0)));
+    const previousWaitMinutes = Number(savedWaitMinutes.value) || 0;
+
     // 品牌名稱是唯一管理入口：同步更新單店品牌資料。
     const updates = {
         brandInfo: JSON.parse(JSON.stringify(brandSettings.value)),
         menuCategories: JSON.parse(JSON.stringify(menuCategories.value)),
         sharedOptionGroups: JSON.parse(JSON.stringify(sharedOptionGroups.value)),
-        menu: JSON.parse(JSON.stringify(menuToSave)),
-        marqueeData: { text: marqueeSettings.value.text, showCount: marqueeSettings.value.showCount, count: waitingOrdersCount.value },
-        checkoutOptions: JSON.parse(JSON.stringify(checkoutSettings.value))
+        'marqueeData/text': marqueeSettings.value.text,
+        'marqueeData/showCount': marqueeSettings.value.showCount,
+        'marqueeData/count': waitingOrdersCount.value,
+        checkoutOptions: JSON.parse(JSON.stringify(checkoutSettings.value)),
+        waitSettings: { ...waitSettings.value, estimatedWaitMinutes: Math.max(0, Math.min(600, Math.floor(Number(waitSettings.value.estimatedWaitMinutes) || 0))) },
+        prepAlertRules: JSON.parse(JSON.stringify(prepAlertRules.value))
     };
 
+    let menuSaveCommitted = false;
     try {
+        const menuSaveResult = await runTransaction(dbRef(db, 'menu'), currentMenu => {
+            const currentItems = Array.isArray(currentMenu)
+                ? currentMenu.filter(Boolean).map(item => ({ ...item }))
+                : Object.values(currentMenu || {}).filter(Boolean).map(item => ({ ...item }));
+            const currentById = new Map(currentItems.filter(item => item.id !== undefined && item.id !== null).map(item => [String(item.id), item]));
+            return menuToSave.map(savedItem => {
+                const item = { ...savedItem };
+                const current = currentById.get(String(item.id));
+                const baseline = menuStockBaseline.value[String(item.id)];
+                if (!current || !baseline) return item;
+                const stockChanged = String(item.stock ?? '') !== String(baseline.stock ?? '') || Boolean(item.isStockLimited) !== Boolean(baseline.isStockLimited);
+                const activeChanged = item.active !== baseline.active;
+                const autoFlagChanged = item.stockAutoDisabled !== baseline.stockAutoDisabled;
+                const replenishedAutoDisabled = stockChanged && !activeChanged && (item.isStockLimited ? Number(item.stock) > 0 : true) && current.stockAutoDisabled === true && baseline.active === true && baseline.stockAutoDisabled !== true;
+                if (!stockChanged) {
+                    if (current.stock === undefined) delete item.stock;
+                    else item.stock = current.stock;
+                    item.isStockLimited = current.stock !== null && current.stock !== undefined && current.stock !== '';
+                }
+                if (replenishedAutoDisabled) {
+                    item.active = true;
+                    delete item.stockAutoDisabled;
+                } else {
+                    if (!activeChanged) item.active = current.active;
+                    if (activeChanged) {
+                        if (item.stockAutoDisabled === undefined) delete item.stockAutoDisabled;
+                    } else if (!autoFlagChanged) {
+                        if (current.stockAutoDisabled === undefined) delete item.stockAutoDisabled;
+                        else item.stockAutoDisabled = current.stockAutoDisabled;
+                    }
+                }
+                return item;
+            });
+        });
+        if (!menuSaveResult.committed) throw new Error('菜單或庫存資料在同步期間有變動，為避免覆蓋最新庫存，請重新同步後再試。');
+        menuSaveCommitted = true;
         await update(rawDbRef(db), updates);
+        const activeOrders = allOrders.value.filter(order => !order.isAddon && ['pending', 'paid', 'cancel_requested'].includes(order.status) && !order.pickupTimeLocked && !order.isScheduledOrder);
+        const hasMissingPickupTimes = activeOrders.some(order => !Number(order.estimatedPickupAt));
+        if (nextWaitMinutes !== previousWaitMinutes || hasMissingPickupTimes) {
+            const recalculations = await Promise.allSettled(activeOrders.map(async order => {
+                const result = await runTransaction(dbRef(db, `orders/${order.key}`), current => {
+                    if (!current || current.isAddon || current.pickupTimeLocked || current.isScheduledOrder || !['pending', 'paid', 'cancel_requested'].includes(current.status)) return;
+                    const createdAt = Number(current.createdAt) || 0;
+                    if (!createdAt) return;
+                    const oldBase = createdAt + previousWaitMinutes * 60000;
+                    const offset = current.pickupTimeOffsetMinutes !== undefined ? Number(current.pickupTimeOffsetMinutes) || 0 : (Number(current.estimatedPickupAt) ? (Number(current.estimatedPickupAt) - oldBase) / 60000 : 0);
+                    current.pickupTimeOffsetMinutes = offset;
+                    current.estimatedPickupAt = Math.max(createdAt, createdAt + nextWaitMinutes * 60000 + offset * 60000);
+                    current.pickupTimeSource = offset ? 'manual_offset' : 'system';
+                    return current;
+                });
+                return result.committed;
+            }));
+            if (recalculations.some(result => result.status !== 'fulfilled' || result.value !== true)) alert('全店等候時間已更新，但部分訂單時間未能同步調整，請檢查鎖定狀態及網路。');
+            try {
+                const latestOrders = await get(dbRef(db, 'orders'));
+                const latestData = latestOrders.val() || {};
+                const ordered = Object.entries(latestData).map(([key, value]) => ({ ...value, key })).filter(order => !order.isAddon && ['pending','paid','cancel_requested'].includes(order.status)).sort((a,b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
+                let previousEta = 0;
+                const hasConflict = ordered.some(order => { const eta = Number(order.estimatedPickupAt) || 0; const conflict = !!previousEta && !!eta && eta < previousEta; if (eta) previousEta = eta; return conflict; });
+                if (hasConflict) alert('等候時間已更新，但部分已鎖定預定單與一般訂單的時間順序產生衝突，請人工檢查。');
+            } catch (orderCheckError) { console.warn('檢查預定單時間順序失敗：', orderCheckError); }
+        }
+        savedWaitMinutes.value = nextWaitMinutes;
         shopName.value = cleanShopName;
         alert('前台設定已同步更新！');
     } catch (error) {
         console.error('同步前台設定失敗', error);
-        alert('同步失敗：' + (error?.message || '請檢查網路連線與 Firebase 權限'));
+        alert((menuSaveCommitted ? '菜單及庫存已同步，但其他前台設定未能完成同步：' : '同步失敗：') + (error?.message || '請檢查網路連線與 Firebase 權限'));
     }
 };
 
@@ -1760,56 +2029,111 @@ const salesReport = computed(() => {
                 expandedPrepItems.value[baseName] = !expandedPrepItems.value[baseName];
             };
 
+            const getServedItemQty = (item) => Math.max(0, Math.min(Number(item?.qty) || 0, Math.floor(Number(item?.servedQty) || 0)));
+            const getRemainingItemQty = (item) => Math.max(0, (Number(item?.qty) || 0) - getServedItemQty(item));
+
             const preparationStats = computed(() => {
                 const stats = {};
                 processingOrders.value.forEach(order => {
-                    order.items.forEach(item => {
-                        if (!item.ready) {
-                            const remainingQty = item.qty - (item.readyQty || 0);
-                            if (remainingQty > 0) {
-                                const baseName = item.name.replace(' [加點]', '').trim();
-
-                                if (!stats[baseName]) {
-                                    const menuItem = menuSettings.value.find(m => m.name === baseName);
-                                    const category = menuItem ? menuItem.category : '其他';
-                                    stats[baseName] = {
-                                        baseName: baseName,
-                                        category: category,
-                                        totalQty: 0,
-                                        detailsMap: {} 
-                                    };
-                                }
-
-                                stats[baseName].totalQty += remainingQty;
-
-                                const optStr = (item.options && item.options.length) ? item.options.join(', ') : '基本 / 原味';
-                                if (!stats[baseName].detailsMap[optStr]) {
-                                    stats[baseName].detailsMap[optStr] = 0;
-                                }
-                                stats[baseName].detailsMap[optStr] += remainingQty;
+                    (order.items || []).forEach(item => {
+                        const remainingQty = getRemainingItemQty(item);
+                        if (remainingQty > 0) {
+                            const baseName = String(item.name || '').replace(' [加點]', '').trim();
+                            const identity = JSON.stringify([
+                                item.id || '', baseName, Number(item.price) || 0,
+                                Array.isArray(item.options) ? item.options : [],
+                                item.note || item.remark || ''
+                            ]);
+                            if (!stats[identity]) {
+                                const menuItem = menuSettings.value.find(m => (item.id && String(m.id) === String(item.id)) || m.name === baseName);
+                                stats[identity] = {
+                                    statKey: identity,
+                                    baseName,
+                                    category: menuItem ? menuItem.category : '其他',
+                                    totalQty: 0,
+                                    detailsMap: {}
+                                };
                             }
+                            stats[identity].totalQty += remainingQty;
+                            const optStr = (item.options && item.options.length ? item.options.join(', ') : '基本 / 原味') + (item.note || item.remark ? `（備註：${item.note || item.remark}）` : '');
+                            stats[identity].detailsMap[optStr] = (stats[identity].detailsMap[optStr] || 0) + remainingQty;
                         }
                     });
                 });
-
-                return Object.values(stats).map(stat => {
-                    return {
-                        ...stat,
-                        details: Object.keys(stat.detailsMap).map(k => ({ option: k, qty: stat.detailsMap[k] })).sort((a,b) => b.qty - a.qty)
-                    };
-                }).sort((a, b) => {
+                return Object.values(stats).map(stat => ({
+                    ...stat,
+                    details: Object.keys(stat.detailsMap).map(k => ({ option: k, qty: stat.detailsMap[k] })).sort((a,b) => b.qty - a.qty)
+                })).sort((a, b) => {
                     const idxA = menuCategories.value.indexOf(a.category);
                     const idxB = menuCategories.value.indexOf(b.category);
                     const finalIdxA = idxA === -1 ? 999 : idxA;
                     const finalIdxB = idxB === -1 ? 999 : idxB;
-
                     if (finalIdxA !== finalIdxB) return finalIdxA - finalIdxB;
-                    
                     const mIdxA = menuSettings.value.findIndex(m => m.name === a.baseName);
                     const mIdxB = menuSettings.value.findIndex(m => m.name === b.baseName);
                     return mIdxA - mIdxB;
                 });
             });
+            const prepAlertCounts = computed(() => {
+                const counts = { total: 0, byId: {} };
+                const today = `${new Date().getFullYear()}/${String(new Date().getMonth()+1).padStart(2,'0')}/${String(new Date().getDate()).padStart(2,'0')}`;
+                allOrders.value.filter(order => !order.isAddon && order.dateString === today && ['paid', 'cancel_requested'].includes(order.status)).forEach(order => (order.items || []).forEach(item => {
+                    const qty = getRemainingItemQty(item);
+                    if (qty <= 0) return;
+                    counts.total += qty;
+                    if (item.id !== undefined && item.id !== null) {
+                        const id = String(item.id);
+                        counts.byId[id] = (counts.byId[id] || 0) + qty;
+                    }
+                }));
+                return counts;
+            });
+            const getPrepAlertRuleCount = (rule) => {
+                if (!rule) return 0;
+                if (rule.type === 'all') return prepAlertCounts.value.total;
+                if (rule.type === 'group') return (rule.itemIds || []).reduce((sum, id) => sum + (prepAlertCounts.value.byId[String(id)] || 0), 0);
+                return prepAlertCounts.value.byId[String(rule.itemId || '')] || 0;
+            };
+            const addPrepAlertRule = () => {
+                const firstItem = menuSettings.value.find(item => item && item.id !== undefined && item.id !== null);
+                prepAlertRules.value.push({ id: `prep_${Date.now()}_${Math.random().toString(36).slice(2,6)}`, type: 'single', itemId: firstItem ? String(firstItem.id) : '', itemIds: [], threshold: 5, active: true });
+            };
+            const removePrepAlertRule = (id) => { prepAlertRules.value = prepAlertRules.value.filter(rule => rule.id !== id); };
+            const togglePrepAlertProduct = (rule, itemId, checked) => {
+                const ids = new Set((rule.itemIds || []).map(String));
+                if (checked) ids.add(String(itemId)); else ids.delete(String(itemId));
+                rule.itemIds = Array.from(ids);
+            };
+            const evaluatePrepAlerts = async () => {
+                if (!isOrdersLoaded.value || !arePrepAlertRulesLoaded.value) return;
+                if (isEvaluatingPrepAlerts) { prepAlertEvaluationQueued = true; return; }
+                isEvaluatingPrepAlerts = true;
+                try {
+                    const messages = [];
+                    for (const rule of savedPrepAlertRules.value) {
+                        if (!rule.active) continue;
+                        const threshold = Math.max(1, Number(rule.threshold) || 1);
+                        const count = getPrepAlertRuleCount(rule);
+                        const stateRef = dbRef(db, `prepAlertStates/${rule.id}`);
+                        const token = `${Date.now()}_${Math.random().toString(36).slice(2,8)}`;
+                        const result = await runTransaction(stateRef, current => {
+                            if (count >= threshold && !current?.active) return { active: true, count, threshold, triggeredAt: Date.now(), triggerToken: token };
+                            if (count < threshold && current?.active) return { active: false, count, threshold, resetAt: Date.now(), lastTriggeredAt: current.triggeredAt || null };
+                            return current;
+                        });
+                        if (result.committed && result.snapshot?.val()?.triggerToken === token) {
+                            const ruleName = rule.type === 'all' ? '全商品' : rule.type === 'group' ? '多商品合計' : (menuSettings.value.find(item => String(item.id) === String(rule.itemId))?.name || '單一商品');
+                            messages.push(`${ruleName}：目前 ${count} 份，已達 ${threshold} 份門檻`);
+                        }
+                    }
+                    if (messages.length) alert('延遲提醒\n' + messages.join('\n'));
+                } catch (error) { console.error('延遲提醒檢查失敗：', error); }
+                finally {
+                    isEvaluatingPrepAlerts = false;
+                    if (prepAlertEvaluationQueued) { prepAlertEvaluationQueued = false; evaluatePrepAlerts(); }
+                }
+            };
+            watch([savedPrepAlertRules, prepAlertCounts], () => { evaluatePrepAlerts(); }, { deep: true });
 
             const exportCombinedReport = async () => {
                 let csvContent = "\uFEFF"; 
@@ -1943,7 +2267,18 @@ const salesReport = computed(() => {
                 return (Number(posCartTotal.value) || 0) + optionsTotal;
             });
 
+            const getPosCartItemCount = (itemId) => Object.values(posCart.value || {}).filter(entry => String(entry?.item?.id) === String(itemId)).reduce((sum, entry) => sum + (Number(entry.qty) || 0), 0);
+            const canAddPosItem = (item, quantity = 1) => {
+                if (!item || item.active === false) { alert('這個商品目前已停售，請重新整理菜單。'); return false; }
+                if (item.stock !== null && item.stock !== undefined && item.stock !== '') {
+                    const available = Number(item.stock) - getPosCartItemCount(item.id);
+                    if (!Number.isFinite(available) || available < quantity) { alert(`「${item.name}」庫存不足，目前可再加入 ${Math.max(0, Number.isFinite(available) ? available : 0)} 份。`); return false; }
+                }
+                return true;
+            };
+
             const addPosCart = (item) => {
+                if (!canAddPosItem(item, 1)) return;
                 let combinedGroups = [...(item.optionGroups || [])];
                 if (item.appliedSharedGroups && item.appliedSharedGroups.length > 0) {
                     const applied = sharedOptionGroups.value.filter(sg => item.appliedSharedGroups.includes(sg.id));
@@ -1976,6 +2311,7 @@ const salesReport = computed(() => {
 
             const confirmPosAddOptions = () => {
                 const item = posSelectedItem.value;
+                if (!canAddPosItem(item, 1)) return;
                 let finalOptNames = [];
                 let finalOptPrice = 0;
                 Object.keys(posSelections.value).forEach(gIdx => {
@@ -1992,7 +2328,8 @@ const salesReport = computed(() => {
 
             const increasePosCart = (cartKey) => {
                 const entry = posCart.value[cartKey];
-                if (entry) entry.qty = Math.max(0, Math.floor(Number(entry.qty) || 0)) + 1;
+                if (!entry || !canAddPosItem(entry.item, 1)) return;
+                entry.qty = Math.max(0, Math.floor(Number(entry.qty) || 0)) + 1;
             };
             const decreasePosCart = (cartKey) => {
                 const entry = posCart.value[cartKey];
@@ -2039,6 +2376,14 @@ const salesReport = computed(() => {
                 let stockDeductionCommitted = false;
                 isPosSubmitting.value = true;
                 try {
+                    let currentWaitMinutes = Math.max(0, Number(waitSettings.value.estimatedWaitMinutes) || 0);
+                    try {
+                        const waitSnapshot = await get(dbRef(db, 'waitSettings'));
+                        if (waitSnapshot.exists()) {
+                            waitSettings.value = { ...waitSettings.value, ...waitSnapshot.val() };
+                            currentWaitMinutes = Math.max(0, Math.min(600, Number(waitSnapshot.val().estimatedWaitMinutes) || 0));
+                        }
+                    } catch (waitReadError) { console.warn('讀取最新等候時間失敗，暫用後台已同步設定：', waitReadError); }
                     const todayStr = `${new Date().getFullYear()}/${(new Date().getMonth()+1).toString().padStart(2,'0')}/${new Date().getDate().toString().padStart(2,'0')}`;
                     const activeNumbers = allOrders.value
                         .filter(o => o.dateString === todayStr && !['archived', 'cancelled'].includes(o.status))
@@ -2061,7 +2406,6 @@ const salesReport = computed(() => {
                     }
 
                     const newCartItems = [];
-                    let requiresStockCheck = false;
                     for (const [, cItem] of cartEntries) {
                         const itemPrice = Number(cItem.item?.price) || 0;
                         const optionsPrice = Number(cItem.optionsPrice) || 0;
@@ -2073,31 +2417,32 @@ const salesReport = computed(() => {
                             qty: Number(cItem.qty),
                             options: Array.isArray(cItem.options) ? cItem.options : []
                         });
-                        const menuItem = menuSettings.value.find(m => m.id === cItem.item.id);
-                        if (menuItem && menuItem.stock !== null && menuItem.stock !== '' && menuItem.stock !== undefined) {
-                            requiresStockCheck = true;
-                        }
                     }
 
-                    if (requiresStockCheck) {
+                    if (newCartItems.length > 0) {
                         const result = await runTransaction(dbRef(db, 'menu'), (currentMenu) => {
-                            if (currentMenu === null) return currentMenu;
+                            if (currentMenu === null) return;
                             const isMenuArray = Array.isArray(currentMenu);
                             const updatedMenu = isMenuArray
                                 ? currentMenu.map(item => item && typeof item === 'object' ? { ...item } : item)
                                 : Object.fromEntries(Object.entries(currentMenu).map(([key, item]) => [key, item && typeof item === 'object' ? { ...item } : item]));
                             for (const cartItem of newCartItems) {
                                 const menuEntries = isMenuArray ? updatedMenu.entries() : Object.entries(updatedMenu);
+                                let matchedMenuItem = null;
                                 for (const [key, menuItem] of menuEntries) {
-                                    if (!menuItem || menuItem.id !== cartItem.id) continue;
-                                    if (menuItem.stock !== null && menuItem.stock !== '' && menuItem.stock !== undefined) {
-                                        const currentStock = parseInt(menuItem.stock, 10);
-                                        if (!Number.isNaN(currentStock)) {
-                                            if (currentStock < cartItem.qty) return;
-                                            menuItem.stock = Math.max(0, currentStock - cartItem.qty);
-                                        }
-                                    }
+                                    if (!menuItem || String(menuItem.id) !== String(cartItem.id)) continue;
+                                    matchedMenuItem = menuItem;
                                     break;
+                                }
+                                if (!matchedMenuItem || matchedMenuItem.active === false) return;
+                                if (matchedMenuItem.stock !== null && matchedMenuItem.stock !== '' && matchedMenuItem.stock !== undefined) {
+                                    const currentStock = parseInt(matchedMenuItem.stock, 10);
+                                    if (Number.isNaN(currentStock) || currentStock < cartItem.qty) return;
+                                    matchedMenuItem.stock = Math.max(0, currentStock - cartItem.qty);
+                                    if (matchedMenuItem.stock <= 0) {
+                                        if (matchedMenuItem.active !== false) matchedMenuItem.stockAutoDisabled = true;
+                                        matchedMenuItem.active = false;
+                                    }
                                 }
                             }
                             return updatedMenu;
@@ -2118,6 +2463,13 @@ const salesReport = computed(() => {
                         items: newCartItems,
                         checkoutOptions: chosenCheckoutOptions,
                         total: Number(posFinalTotal.value) || 0,
+                        originalTotal: Number(posFinalTotal.value) || 0,
+                        originalBaseTotal: Number(posFinalTotal.value) || 0,
+                        originalAddonTotal: 0,
+                        estimatedPickupAt: Date.now() + currentWaitMinutes * 60000,
+                        pickupTimeOffsetMinutes: 0,
+                        pickupTimeLocked: false,
+                        isScheduledOrder: false,
                         status: 'paid',
                         stockDeducted: true,
                         paidAt: serverTimestamp(),
@@ -2145,10 +2497,16 @@ const salesReport = computed(() => {
                                     for (const cartItem of newCartItems) {
                                         const menuEntries = isMenuArray ? restoredMenu.entries() : Object.entries(restoredMenu);
                                         for (const [, menuItem] of menuEntries) {
-                                            if (!menuItem || menuItem.id !== cartItem.id) continue;
+                                            if (!menuItem || String(menuItem.id) !== String(cartItem.id)) continue;
                                             if (menuItem.stock !== null && menuItem.stock !== '' && menuItem.stock !== undefined) {
                                                 const currentStock = parseInt(menuItem.stock, 10);
-                                                if (!Number.isNaN(currentStock)) menuItem.stock = currentStock + cartItem.qty;
+                                                if (!Number.isNaN(currentStock)) {
+                                                    menuItem.stock = currentStock + cartItem.qty;
+                                                    if (menuItem.stock > 0 && menuItem.stockAutoDisabled === true) {
+                                                        menuItem.active = true;
+                                                        delete menuItem.stockAutoDisabled;
+                                                    }
+                                                }
                                             }
                                             break;
                                         }
@@ -2253,13 +2611,13 @@ const removeMenuItem = (item) => {
                 const ids = Object.keys(quantities);
                 if (!ids.length) return true;
                 const result = await runTransaction(dbRef(db, 'menu'), currentMenu => {
-                    if (!currentMenu) return currentMenu;
+                    if (!currentMenu) return;
                     const menuEntries = Array.isArray(currentMenu) ? currentMenu : Object.entries(currentMenu).map(([key, value]) => ({ ...value, __dbKey: key }));
                     for (const id of ids) {
                         const item = menuEntries.find(m => m && String(m.id) === id);
                         if (!item || item.stock === null || item.stock === undefined || item.stock === '') continue;
                         const stock = Number(item.stock);
-                        if (!Number.isFinite(stock)) continue;
+                        if (!Number.isFinite(stock)) return;
                         if (direction < 0 && stock < quantities[id]) return;
                     }
                     for (const id of ids) {
@@ -2289,7 +2647,17 @@ const removeMenuItem = (item) => {
                 if (Array.isArray(order?.refundRecords) && order.refundRecords.length) return order.refundRecords;
                 // 舊版資料相容：將舊 refundDue 視為一筆待退款紀錄，不與新紀錄重複累加。
                 const legacyDue = Number(order?.refundDue) || 0;
-                if (legacyDue > 0 && order?.refundStatus !== 'completed') return [{ id: 'legacy-refund', label: (order.refundItems || []).map(i => `${i.name} ×${i.qty}`).join('、') || '舊版取消品項', items: order.refundItems || [], amount: legacyDue, status: 'pending', method: order.paymentMethod || '現金', sourcePaymentMethod: order.paymentMethod || '現金', createdAt: order.lastItemRemovedAt || order.cancelledAt || order.createdAt }];
+                if (legacyDue > 0) return [{
+                    id: 'legacy-refund',
+                    label: (order.refundItems || []).map(i => `${i.name} ×${i.qty}`).join('、') || '舊版取消品項',
+                    items: order.refundItems || [],
+                    amount: legacyDue,
+                    status: order.refundStatus === 'completed' ? 'completed' : 'pending',
+                    method: order.paymentMethod || '現金',
+                    sourcePaymentMethod: order.paymentMethod || '現金',
+                    createdAt: order.lastItemRemovedAt || order.cancelledAt || order.createdAt,
+                    completedAt: order.refundStatus === 'completed' ? (order.lastRefundCompletedAt || order.refundCompletedAt || null) : null
+                }];
                 return [];
             };
             const getRefundSourceMethod = (order, record) => {
@@ -2312,6 +2680,9 @@ const removeMenuItem = (item) => {
             };
             const refundMethodSelections = ref({});
             const getPendingRefundAmount = (order) => getRefundRecords(order).filter(r => r.status !== 'completed').reduce((sum,r) => sum + (Number(r.amount) || 0), 0);
+            const getOrderRefundTotal = (order) => getRefundRecords(order).reduce((sum, record) => sum + (Number(record.amount) || 0), 0);
+            const getCompletedRefundTotal = (order) => getRefundRecords(order).filter(record => record.status === 'completed').reduce((sum, record) => sum + (Number(record.amount) || 0), 0);
+            const openOrderAmountModal = (order) => { selectedAmountOrder.value = order; showOrderAmountModal.value = true; };
             const formatRecordTime = (value) => {
                 const n = Number(value);
                 if (!n) return '時間未記錄';
@@ -2319,16 +2690,16 @@ const removeMenuItem = (item) => {
                 return Number.isNaN(d.getTime()) ? '時間未記錄' : d.toLocaleString('zh-TW', { hour12: false });
             };
             const areAllItemsReady = (order) => {
-                const mainItems = (order?.items || []).filter(i => !String(i.name || '').includes(' [加點]'));
-                const mainReady = mainItems.every(i => i.ready === true || Number(i.readyQty || 0) >= Number(i.qty || 0));
-                const addonReady = Object.values(order?.addonPayments || {}).every(payment => (payment.items || []).every(i => i.ready === true || Number(i.readyQty || 0) >= Number(i.qty || 0)));
-                return mainItems.length + Object.values(order?.addonPayments || {}).reduce((n,p)=>n+(p.items||[]).length,0) > 0 && mainReady && addonReady;
+                const items = (order?.items || []);
+                return items.length > 0 && items.every(i => getServedItemQty(i) >= Number(i.qty || 0));
             };
             const canCompleteOrder = (order) => order?.status === 'paid' && getPendingRefundAmount(order) === 0;
             const openCancelSelector = (order, source, index, addonKey = null) => {
                 const item = source === 'addon' ? order?.addonPayments?.[addonKey]?.items?.[index] : order?.items?.[index];
                 if (!item) return;
-                cancelSelection.value = { ...cancelSelection.value, [order.key]: { source, index, addonKey, itemUid: item.uid || null, itemName: item.name || '', itemPrice: Number(item.price) || 0, qty: 1, max: Number(item.qty) || 1 } };
+                const remainingQty = Math.max(0, (Number(item.qty) || 0) - Math.max(0, Number(item.servedQty) || 0));
+                if (remainingQty < 1) { alert('這個品項已全部出餐，無法再取消。'); return; }
+                cancelSelection.value = { ...cancelSelection.value, [order.key]: { source, index, addonKey, itemUid: item.uid || null, itemName: item.name || '', itemPrice: Number(item.price) || 0, qty: 1, max: remainingQty } };
             };
             const adjustCancelQty = (order, delta) => {
                 const selection = cancelSelection.value[order.key];
@@ -2428,8 +2799,8 @@ const removeMenuItem = (item) => {
                         const stillMatches = currentItem && (selection.itemUid
                             ? currentItem.uid === selection.itemUid
                             : currentItem.name === selection.itemName && Number(currentItem.price || 0) === Number(selection.itemPrice || 0));
-                        if (!stillMatches || Number(currentItem.qty || 0) < qty) {
-                            abortReason = '這筆餐點已被其他操作修改，為避免取消錯誤品項，請重新選取。';
+                        if (!stillMatches || Number(currentItem.qty || 0) - Math.max(0, Number(currentItem.servedQty) || 0) < qty) {
+                            abortReason = '這筆餐點已被其他操作修改，或部分份數已出餐，為避免取消錯誤品項，請重新選取。';
                             return;
                         }
 
@@ -2613,11 +2984,14 @@ ${itemSummary || '取消品項'}
                     const parent = filteredOrders.value.find(o => o.key === order.parentKey);
                     if (parent) {
                         const mergedItems = [...(parent.items || [])];
-                        order.items.forEach((item, addonItemIndex) => { mergedItems.push({ ...item, name: item.name + ' [加點]', ready: false, readyQty: 0, addonPaymentKey: order.key, addonItemIndex }); });
+                        order.items.forEach((item, addonItemIndex) => { mergedItems.push({ ...item, name: item.name + ' [加點]', servedQty: 0, addonPaymentKey: order.key, addonItemIndex }); });
                         const updates = {};
                         updates[`orders/${parent.key}/items`] = mergedItems;
                         updates[`orders/${parent.key}/baseTotal`] = parent.baseTotal !== undefined ? Number(parent.baseTotal) : (Number(parent.total) || 0);
                         updates[`orders/${parent.key}/total`] = (Number(parent.total) || 0) + (Number(order.total) || 0);
+                        updates[`orders/${parent.key}/originalBaseTotal`] = parent.originalBaseTotal !== undefined ? Number(parent.originalBaseTotal) : getBaseOrderAmount(parent);
+                        updates[`orders/${parent.key}/originalAddonTotal`] = (parent.originalAddonTotal !== undefined ? Number(parent.originalAddonTotal) : getAddonOrderAmount(parent)) + (Number(order.total) || 0);
+                        updates[`orders/${parent.key}/originalTotal`] = (parent.originalTotal !== undefined ? Number(parent.originalTotal) : (Number(parent.total) || 0)) + (Number(order.total) || 0);
                         if (order.note) updates[`orders/${parent.key}/note`] = parent.note ? `${parent.note} + ${order.note}` : order.note;
                         updates[`orders/${parent.key}/addonPayments/${order.key}`] = { paymentMethod: selectedMethod, amount: Number(order.total) || 0, items: order.items || [], checkoutOptions: order.checkoutOptions || [], timeString: order.timeString || '', paidAt: Date.now() };
                         updates[`orders/${parent.key}/stockDeducted`] = true;
@@ -2754,49 +3128,227 @@ const getAddonOrderAmount = (order) =>
 
 const getMainOrderItems = (order) => (order?.items || [])
     .map((item, index) => ({ item, index }))
-    .filter(entry => !String(entry.item.name || '').includes(' [加點]'));
+    .filter(entry => !String(entry.item.name || '').includes(' [加點]') && getRemainingItemQty(entry.item) > 0);
 
-const toggleAddonItemReady = async (order, addonKey, itemIndex) => {
-    const payment = order?.addonPayments?.[addonKey];
-    if (!payment || !Array.isArray(payment.items) || !payment.items[itemIndex]) return;
-    const addonItems = payment.items.map(item => ({ ...item }));
-    const item = addonItems[itemIndex];
-    let readyQty = Number(item.readyQty) || 0;
-    if (Number(item.qty) > 1) {
-        readyQty = readyQty >= Number(item.qty) ? 0 : readyQty + 1;
-        item.ready = readyQty === Number(item.qty);
-    } else {
-        item.ready = !item.ready;
-        readyQty = item.ready ? 1 : 0;
-    }
-    item.readyQty = readyQty;
-
-    const parentItems = (order.items || []).map(entry => ({ ...entry }));
-    let mergedIndex = parentItems.findIndex(entry =>
-        entry.addonPaymentKey === addonKey && Number(entry.addonItemIndex) === itemIndex
-    );
-    // 舊訂單沒有 addonPaymentKey，改用加點品名與選項尋找對應項目
-    if (mergedIndex < 0) {
-        const targetName = `${String(item.name || '')} [加點]`;
-        mergedIndex = parentItems.findIndex(entry =>
-            entry.name === targetName &&
-            JSON.stringify(entry.options || []) === JSON.stringify(item.options || [])
-        );
-    }
-    if (mergedIndex >= 0) {
-        parentItems[mergedIndex].ready = !!item.ready;
-        parentItems[mergedIndex].readyQty = readyQty;
-    }
-
+const formatPickupTime = (timestamp) => {
+    const value = Number(timestamp);
+    if (!value) return '未設定';
+    return new Date(value).toLocaleString('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+};
+const formatDateTimeLocal = (timestamp) => {
+    const value = Number(timestamp);
+    if (!value) return '';
+    const date = new Date(value);
+    const pad = n => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
+const isPickupTimeLate = (order) => !!order?.isScheduledOrder && Number(order.estimatedPickupAt) > 0 && Number(order.estimatedPickupAt) <= currentTime.value && (order.items || []).some(item => getRemainingItemQty(item) > 0);
+const saveOrderPickupTime = async (order, value) => {
+    const timestamp = new Date(value).getTime();
+    if (!order?.key || !Number.isFinite(timestamp)) { alert('請選擇正確的預計取餐時間。'); return; }
+    const waitMinutes = Number(waitSettings.value.estimatedWaitMinutes) || 0;
+    const createdAt = Number(order.createdAt) || Date.now();
+    const oldTimestamp = Number(order.estimatedPickupAt) || (createdAt + waitMinutes * 60000);
+    if (timestamp < createdAt) { alert('預計取餐時間不能早於訂單成立時間。'); return; }
+    const offset = (timestamp - (createdAt + waitMinutes * 60000)) / 60000;
+    const active = allOrders.value.filter(item => !item.isAddon && ['pending', 'paid', 'cancel_requested'].includes(item.status)).sort((a,b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
+    const targetIndex = active.findIndex(item => item.key === order.key);
+    const previousLatest = active.slice(0, targetIndex).reduce((latest, item) => Math.max(latest, Number(item.estimatedPickupAt) || 0), 0);
+    if (previousLatest && timestamp < previousLatest && !confirm('這個時間早於前面的訂單，可能造成取餐順序衝突，仍要套用嗎？')) return;
     try {
-        await update(dbRef(db), {
-            [`orders/${order.key}/addonPayments/${addonKey}/items`]: addonItems,
-            [`orders/${order.key}/items`]: parentItems
+        let actualOldTimestamp = oldTimestamp;
+        const targetResult = await runTransaction(dbRef(db, `orders/${order.key}`), current => {
+            if (!current || !['pending', 'paid', 'cancel_requested'].includes(current.status)) return;
+            actualOldTimestamp = Number(current.estimatedPickupAt) || ((Number(current.createdAt) || createdAt) + waitMinutes * 60000);
+            current.estimatedPickupAt = timestamp;
+            current.pickupTimeOffsetMinutes = offset;
+            current.pickupTimeSource = 'manual';
+            return current;
         });
+        if (!targetResult.committed) { alert('訂單狀態已變更，時間未更新。'); return; }
+        const delta = timestamp - actualOldTimestamp;
+        let cursor = timestamp;
+        let lockedConflict = false;
+        for (const nextOrder of active.slice(targetIndex + 1)) {
+            if (nextOrder.pickupTimeLocked || nextOrder.isScheduledOrder) {
+                const lockedTime = Number(nextOrder.estimatedPickupAt) || 0;
+                if (lockedTime && lockedTime < cursor) lockedConflict = true;
+                if (lockedTime) cursor = Math.max(cursor, lockedTime);
+                continue;
+            }
+            const oldNextTime = Number(nextOrder.estimatedPickupAt) || (Number(nextOrder.createdAt) + waitMinutes * 60000);
+            const candidate = Math.max(oldNextTime + delta, cursor + 60000);
+            const result = await runTransaction(dbRef(db, `orders/${nextOrder.key}`), current => {
+                if (!current || current.pickupTimeLocked || current.isScheduledOrder || !['pending', 'paid', 'cancel_requested'].includes(current.status)) return;
+                const currentExistingTime = Number(current.estimatedPickupAt) || ((Number(current.createdAt) || nextCreatedAt) + waitMinutes * 60000);
+                if (Math.abs(currentExistingTime - oldNextTime) > 1000) return;
+                current.estimatedPickupAt = candidate;
+                const currentCreatedAt = Number(current.createdAt) || 0;
+                current.pickupTimeOffsetMinutes = currentCreatedAt ? (candidate - (currentCreatedAt + waitMinutes * 60000)) / 60000 : 0;
+                current.pickupTimeSource = current.pickupTimeOffsetMinutes ? 'manual_offset' : 'system';
+                return current;
+            });
+            if (!result.committed) lockedConflict = true;
+            cursor = candidate;
+        }
+        if (lockedConflict) alert('已更新這筆訂單，但後續有已鎖定時間或同步中的訂單造成順序衝突，請人工確認排隊時間。');
+    } catch (error) { alert('更新預計取餐時間失敗：' + (error?.message || error)); }
+};
+const lockOrderPickupTime = async (order) => {
+    if (!order?.key || !Number(order.estimatedPickupAt)) { alert('請先設定預計取餐時間。'); return; }
+    const active = allOrders.value.filter(item => !item.isAddon && ['pending', 'paid', 'cancel_requested'].includes(item.status)).sort((a,b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
+    const index = active.findIndex(item => item.key === order.key);
+    const targetTime = Number(order.estimatedPickupAt);
+    const previousTimes = active.slice(0, index).map(item => Number(item.estimatedPickupAt) || 0).filter(Boolean);
+    const nextTimes = active.slice(index + 1).map(item => Number(item.estimatedPickupAt) || 0).filter(Boolean);
+    const conflict = (previousTimes.length && targetTime < Math.max(...previousTimes)) || (nextTimes.length && targetTime > Math.min(...nextTimes));
+    if (conflict && !confirm('這個預定時間與前後訂單的取餐時間順序不同，仍要鎖定嗎？')) return;
+    const result = await runTransaction(dbRef(db, `orders/${order.key}`), current => {
+        if (!current || Number(current.estimatedPickupAt) !== targetTime || !['pending', 'paid', 'cancel_requested'].includes(current.status)) return;
+        current.pickupTimeLocked = true;
+        current.isScheduledOrder = true;
+        current.pickupTimeSource = 'scheduled';
+        current.pickupTimeLockedAt = Date.now();
+        return current;
+    });
+    if (!result.committed) alert('訂單時間或狀態已被其他裝置更新，請重新確認後再鎖定。');
+};
+const unlockOrderPickupTime = async (order) => {
+    if (!order?.key || !confirm(`確定解除訂單 #${order.number} 的預定時間鎖定嗎？`)) return;
+    await update(dbRef(db, `orders/${order.key}`), { pickupTimeLocked: false, isScheduledOrder: false, pickupTimeSource: 'manual_offset' });
+};
+const applyBatchPickupAdjustment = async () => {
+    const active = allOrders.value.filter(order => !order.isAddon && ['pending', 'paid', 'cancel_requested'].includes(order.status) && !order.pickupTimeLocked && !order.isScheduledOrder);
+    if (!active.length) { alert('目前沒有可批次調整的未鎖定訂單。'); return; }
+    let targetTime = null;
+    if (batchPickupMode.value === 'set') {
+        targetTime = new Date(batchPickupTime.value).getTime();
+        if (!Number.isFinite(targetTime)) { alert('請先選擇統一預計取餐時間。'); return; }
+        if (active.some(order => Number(order.createdAt) > targetTime)) { alert('統一取餐時間不能早於部分訂單的成立時間。'); return; }
+    } else if (!Number.isFinite(Number(batchPickupMinutes.value))) { alert('請輸入有效的調整分鐘數。'); return; }
+    const activeKeys = new Set(active.map(order => order.key));
+    const proposedByKey = {};
+    active.forEach((order, index) => { const createdAt = Number(order.createdAt) || 0; const proposedTime = batchPickupMode.value === 'set' ? targetTime : (Number(order.estimatedPickupAt) || (createdAt + (Number(waitSettings.value.estimatedWaitMinutes) || 0) * 60000)) + Number(batchPickupMinutes.value) * 60000; proposedByKey[order.key] = Math.max(createdAt, proposedTime); });
+    const sequence = allOrders.value.filter(order => !order.isAddon && ['pending', 'paid', 'cancel_requested'].includes(order.status)).sort((a,b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
+    let previousSequenceTime = 0;
+    const conflict = sequence.some(order => {
+        const nextTime = activeKeys.has(order.key) ? proposedByKey[order.key] : (Number(order.estimatedPickupAt) || 0);
+        const outOfOrder = !!previousSequenceTime && !!nextTime && nextTime < previousSequenceTime;
+        if (nextTime) previousSequenceTime = nextTime;
+        return outOfOrder;
+    });
+    if (conflict && !confirm('批次調整後會與其他訂單（包含已鎖定預定單）產生時間順序衝突，仍要套用嗎？')) return;
+    const proposed = active.map(order => proposedByKey[order.key]);
+    try {
+        const results = await Promise.all(active.map((order, index) => runTransaction(dbRef(db, `orders/${order.key}`), current => {
+            if (!current || current.pickupTimeLocked || current.isScheduledOrder || !['pending', 'paid', 'cancel_requested'].includes(current.status)) return;
+            current.estimatedPickupAt = proposed[index];
+            const createdAt = Number(current.createdAt) || 0;
+            current.pickupTimeOffsetMinutes = createdAt ? (proposed[index] - (createdAt + (Number(waitSettings.value.estimatedWaitMinutes) || 0) * 60000)) / 60000 : 0;
+            current.pickupTimeSource = 'manual_offset';
+            return current;
+        })));
+        if (results.some(result => !result.committed)) alert('部分訂單在調整期間已被其他裝置更新，請重新檢查。');
+        else showBatchPickupModal.value = false;
+    } catch (error) { alert('批次調整失敗：' + (error?.message || error)); }
+};
+
+const normalizeServedItemName = (name) => String(name || '').replace(/ \[加點\]$/, '');
+const sameServedItemIdentity = (a, b, allowAddonSuffix = false) => !!a && !!b &&
+    String(a.id ?? '') === String(b.id ?? '') &&
+    (allowAddonSuffix ? normalizeServedItemName(a.name) === normalizeServedItemName(b.name) : String(a.name || '') === String(b.name || '')) &&
+    Number(a.price || 0) === Number(b.price || 0) &&
+    JSON.stringify(a.options || []) === JSON.stringify(b.options || []) &&
+    (a.note || a.remark || '') === (b.note || b.remark || '');
+
+const updateServedQty = async (order, itemIndex, delta, addonKey = null, addonItemIndex = null, expectedItem = null) => {
+    if (!order?.key || !Number.isInteger(Number(itemIndex)) || ![-1, 1].includes(delta)) return;
+    try {
+        const result = await runTransaction(dbRef(db, `orders/${order.key}`), current => {
+            if (!current || !Array.isArray(current.items)) return;
+            const items = current.items.map(item => ({ ...item }));
+            let resolvedIndex = Number(itemIndex);
+
+            if (addonKey && Number.isInteger(Number(addonItemIndex))) {
+                const metadataIndex = items.findIndex(item => item.addonPaymentKey === addonKey && Number(item.addonItemIndex) === Number(addonItemIndex));
+                if (metadataIndex >= 0) resolvedIndex = metadataIndex;
+            }
+            if (expectedItem?.uid) {
+                const uidIndex = items.findIndex(item => item.uid === expectedItem.uid);
+                if (uidIndex >= 0) resolvedIndex = uidIndex;
+                else return;
+            }
+            if (expectedItem && !expectedItem.uid) {
+                const identityMatches = item => addonKey
+                    ? String(item?.name || '').endsWith(' [加點]') && sameServedItemIdentity(item, expectedItem, true)
+                    : sameServedItemIdentity(item, expectedItem);
+                if (!items[resolvedIndex] || !identityMatches(items[resolvedIndex])) {
+                    const identityIndex = items.findIndex(identityMatches);
+                    if (identityIndex >= 0) resolvedIndex = identityIndex;
+                    else return;
+                }
+            }
+            const parentItem = items[resolvedIndex];
+            if (!parentItem) return;
+            const qty = Math.max(0, Number(parentItem.qty) || 0);
+            const served = Math.max(0, Math.min(qty, Math.floor(Number(parentItem.servedQty) || 0)));
+            const nextServed = Math.max(0, Math.min(qty, served + delta));
+            if (nextServed === served) return;
+            parentItem.servedQty = nextServed;
+
+            const targetAddonKey = addonKey || parentItem.addonPaymentKey || null;
+            const targetAddonIndex = addonKey ? Number(addonItemIndex) : Number(parentItem.addonItemIndex);
+            if (targetAddonKey && current.addonPayments?.[targetAddonKey]?.items) {
+                const payments = { ...current.addonPayments };
+                const payment = { ...payments[targetAddonKey] };
+                const addonItems = (payment.items || []).map(item => ({ ...item }));
+                let sourceIndex = Number.isInteger(targetAddonIndex) ? targetAddonIndex : -1;
+                if (sourceIndex < 0 || !addonItems[sourceIndex]) sourceIndex = addonItems.findIndex(item => sameServedItemIdentity(item, parentItem));
+                if (sourceIndex >= 0 && addonItems[sourceIndex]) {
+                    addonItems[sourceIndex].servedQty = nextServed;
+                    payment.items = addonItems;
+                    payments[targetAddonKey] = payment;
+                    current.addonPayments = payments;
+                }
+            } else if (String(parentItem.name || '').includes(' [加點]')) {
+                // 舊訂單相容：沒有 addonPaymentKey 時，以完整品項資料尋找對應加點原始項目。
+                const payments = { ...(current.addonPayments || {}) };
+                for (const [key, rawPayment] of Object.entries(payments)) {
+                    const addonItems = (rawPayment?.items || []).map(item => ({ ...item }));
+                    const matchIndex = addonItems.findIndex(item => sameServedItemIdentity(item, parentItem, true));
+                    if (matchIndex >= 0) {
+                        addonItems[matchIndex].servedQty = nextServed;
+                        payments[key] = { ...rawPayment, items: addonItems };
+                        current.addonPayments = payments;
+                        break;
+                    }
+                }
+            }
+            current.items = items;
+            const servedAt = Date.now();
+            current.lastServedItemAt = servedAt;
+            const history = Array.isArray(current.servedHistory) ? current.servedHistory.slice() : [];
+            history.push({ itemIndex: resolvedIndex, itemUid: parentItem.uid || null, itemId: parentItem.id || null, itemName: parentItem.name || '', delta, servedQty: nextServed, at: servedAt });
+            current.servedHistory = history.slice(-200);
+            return current;
+        });
+        if (!result.committed) return;
     } catch (error) {
-        alert('更新加點餐點備妥狀態失敗：' + (error?.message || error));
+        alert('更新品項出餐狀態失敗：' + (error?.message || error));
     }
 };
+
+const changeItemServed = (order, itemIndex, delta, expectedItem = null) => updateServedQty(order, itemIndex, delta, null, null, expectedItem);
+const changeAddonItemServed = (order, addonKey, addonItemIndex, delta, expectedItem = null) => {
+    const addonItem = expectedItem || order?.addonPayments?.[addonKey]?.items?.[addonItemIndex];
+    if (!addonItem) return;
+    const parentIndex = (order?.items || []).findIndex(item =>
+        (item.addonPaymentKey === addonKey && Number(item.addonItemIndex) === Number(addonItemIndex)) ||
+        (!item.addonPaymentKey && String(item.name || '').endsWith(' [加點]') && sameServedItemIdentity(item, addonItem, true))
+    );
+    return updateServedQty(order, parentIndex, delta, addonKey, addonItemIndex, addonItem);
+};
+
 
 
 const deleteHistoryOrder = (order) => { 
@@ -2859,18 +3411,7 @@ const confirmPendingItemRemoval = async (order) => {
 const deleteOrderItem = (order, itemIndex) => openCancelSelector(order, 'main', itemIndex);
 const deleteAddonPaymentItem = (order, addonKey, itemIndex) => openCancelSelector(order, 'addon', itemIndex, addonKey);
 
-const toggleItemReady = (order, itemIndex) => {
-                const newItems = [...order.items]; const item = newItems[itemIndex];
-                let currentReadyQty = item.readyQty || 0;
-                if (item.qty > 1) { 
-                    currentReadyQty += 1; 
-                    if (currentReadyQty > item.qty) { currentReadyQty = 0; item.ready = false; } 
-                    else if (currentReadyQty === item.qty) { item.ready = true; } 
-                    else { item.ready = false; }
-                    item.readyQty = currentReadyQty; 
-                } else { item.ready = !(item.ready || false); item.readyQty = item.ready ? 1 : 0; }
-                update(dbRef(db), { [`orders/${order.key}/items`]: newItems });
-            };
+const toggleItemReady = (order, itemIndex) => changeItemServed(order, itemIndex, 1);
             
             const deleteAllOrdersByDate = async () => { 
                 if (filteredOrders.value.length === 0 || !confirm(`確定清空所有訂單？無法復原！`)) return; 
@@ -2892,18 +3433,18 @@ const toggleItemReady = (order, itemIndex) => {
 
             return { 
                 shopName, isLoggedIn, loginUser, loginPass, loginError, checkLogin, logout,
-                selectedDate, isToday, formattedDateString, pendingOrders, processingOrders, historyOrders, cancelledOrders, refundOrders, markRefundGroupCompleted, getRefundRecords, getPendingRefundAmount, getPendingRefundGroups, getRefundSourceMethod, refundMethodSelections, formatRecordTime, canCompleteOrder, areAllItemsReady, cancelSelection, openCancelSelector, adjustCancelQty, confirmItemCancellation, getAddonPayments, getBaseOrderAmount, getAddonOrderAmount, getMainOrderItems, toggleAddonItemReady, deleteAddonPaymentItem,
-                dailyRevenue, cashRevenue, linePayRevenue, completedOrdersCount, lowStockItems, showLowStockModal, getOrderItemStock, readyToPickupOrders, reportRefundRecords, salesReport, showReport, updateStatus, exportCombinedReport, cancelRequestedOrders, approveCancellation, rejectCancellation, archiveOrder,
+                selectedDate, isToday, formattedDateString, pendingOrders, processingOrders, historyOrders, cancelledOrders, refundOrders, markRefundGroupCompleted, getRefundRecords, getPendingRefundAmount, getOrderRefundTotal, getCompletedRefundTotal, openOrderAmountModal, showOrderAmountModal, selectedAmountOrder, getPendingRefundGroups, getRefundSourceMethod, refundMethodSelections, formatRecordTime, canCompleteOrder, areAllItemsReady, cancelSelection, openCancelSelector, adjustCancelQty, confirmItemCancellation, getAddonPayments, getBaseOrderAmount, getAddonOrderAmount, getMainOrderItems, changeItemServed, changeAddonItemServed, getServedItemQty, getRemainingItemQty, deleteAddonPaymentItem,
+                dailyRevenue, cashRevenue, linePayRevenue, completedOrdersCount, lowStockItems, showLowStockModal, restoreAutoDisabledStockItem, toggleMenuItemActive, getOrderItemStock, readyToPickupOrders, reportRefundRecords, salesReport, showReport, updateStatus, exportCombinedReport, cancelRequestedOrders, approveCancellation, rejectCancellation, archiveOrder,
                 shopIsOpen, toggleShopStatus, deleteOrder, deleteHistoryOrder, deleteOrderItem, openPendingItemSelector, confirmPendingItemRemoval, toggleItemReady,
                 deleteAllOrdersByDate, currentTab, frontTab, isDesktop, menuSettings, 
-                brandSettings, 
+                brandSettings, waitSettings, savedWaitMinutes, showBatchPickupModal, batchPickupMode, batchPickupMinutes, batchPickupTime, formatPickupTime, formatDateTimeLocal, saveOrderPickupTime, lockOrderPickupTime, unlockOrderPickupTime, isPickupTimeLate, applyBatchPickupAdjustment,
                 menuCategories, newCategory, addCategory, removeCategory, 
                 sharedOptionGroups, addSharedGroup, removeSharedGroup, importSharedGroup, 
                 saveFrontEndSettings, addMenuItem, moveMenuUp, moveMenuDown, 
                 addOptionGroup, removeOptionGroup, addOption, removeOption, removeMenuItem, filteredOrders, 
                 posCart, posPhoneSuffix, posNote, posPaymentMethod, posSelectedItem, posSelections, activeMenuSettings,
                 posCartCount, posCartTotal, addPosCart, confirmPosAddOptions, handlePosSelect, isPosOptionSelected, increasePosCart, decreasePosCart, removePosCartItem, clearPosCart, handlePosPhoneSuffixInput, isPosSubmitting, submitPosOrder, updateOrderNote,
-                recallOrder, marqueeSettings, showPrepStats, preparationStats, expandedPrepItems, togglePrepItem,
+                recallOrder, marqueeSettings, showPrepStats, preparationStats, expandedPrepItems, togglePrepItem, expandedServedItems, prepAlertRules, addPrepAlertRule, removePrepAlertRule, togglePrepAlertProduct, getPrepAlertRuleCount,
                 showSearchModal, searchQuery, searchStatus, searchResults, isMenuCompactMode, selectedMenuCategory, filteredMenuSettings, inactiveMenuSettings, moveMenuUpFiltered, moveMenuDownFiltered, moveCategoryUp, moveCategoryDown, scrollToTop,
                 activeCategoryTab, isMenuNoticeOpen, checkoutSettings, checkoutGroups, sharedImageLibrary, showImagePicker, imagePickerTarget, newLibraryImage, imageLibraryMessage, openImagePicker, closeImagePicker, selectLibraryImage, addLibraryImage, copyImageUrl, deleteLibraryImage, addCheckoutGroup, removeCheckoutGroup, addCheckoutGroupOption, removeCheckoutGroupOption, activeCheckoutOptions, checkoutOptionGroups, posSelectedCheckoutOptions, togglePosCheckoutOption, posFinalTotal, isPosCheckoutOptionsOpen, isPosModalOpen, isPosCheckoutView, isConnected,
             };
