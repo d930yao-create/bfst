@@ -141,7 +141,7 @@
                     </div>
                     <article v-for="order in pendingOrders" :key="order.key" class="p-3 border rounded-lg shadow-sm relative" :class="order.isAddon ? 'bg-yellow-50/50 border-yellow-200' : 'bg-white border-stone-100'">
                         
-                        <button @click.stop.prevent="deleteOrder(order)" class="absolute -top-2 -left-2 bg-red-500 text-white w-8 h-8 rounded-full flex items-center justify-center shadow-lg z-[40] active:scale-90 touch-manipulation">
+                        <button @click.stop.prevent="deleteOrder(order)" class="absolute -top-2 -left-2 bg-red-500 text-white w-8 h-8 rounded-md flex items-center justify-center shadow-lg z-[40] active:scale-90 touch-manipulation">
                             <span class="material-icons-round text-base pointer-events-none">close</span>
                         </button>
                         
@@ -150,15 +150,17 @@
                                 <span class="font-bold text-xl text-stone-800">#{{ order.number }} <span v-if="order.isAddon" class="text-[10px] bg-orange-100 text-orange-600 px-2 py-1 rounded-full">加點單</span></span>
                                 <div class="flex items-center gap-1"><span v-if="order.isScheduledOrder" class="text-[10px] bg-amber-100 text-amber-800 px-2 py-1 rounded-full font-bold">預定單</span><span v-if="isPickupTimeLate(order)" class="text-[10px] bg-red-100 text-red-700 px-2 py-1 rounded-full font-bold">已到取餐時間</span><span class="text-[10px] bg-amber-100 text-amber-700 px-2 py-1 rounded-full font-bold">待結帳</span></div>
                             </div>
-                            <div class="flex justify-between items-center border-b border-dashed border-stone-100 pb-2 mb-2">
-                                <span class="text-xs text-stone-400">{{ order.timeString }}</span>
-                                <button @click.stop="openOrderAmountModal(order)" class="text-xs font-bold text-primary border border-primary/20 bg-primary/5 rounded-lg px-2.5 py-1.5">訂單總額 ${{ Number(order.originalTotal ?? order.total ?? 0).toLocaleString('zh-TW') }}</button>
-                            </div>
-                            <div v-if="!order.isAddon" class="mb-2 flex items-center gap-2" @click.stop>
-                                <label class="text-[10px] text-stone-400 flex-shrink-0">預計取餐</label>
-                                <input type="datetime-local" :value="formatDateTimeLocal(order.estimatedPickupAt)" @change="saveOrderPickupTime(order, $event.target.value)" class="min-w-0 flex-1 bg-stone-50 border border-stone-200 rounded-md px-2 py-1.5 text-[11px]">
-                                <button v-if="!order.pickupTimeLocked" @click="lockOrderPickupTime(order)" class="px-2 py-1.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold whitespace-nowrap">鎖定預定單</button>
-                                <button v-else @click="unlockOrderPickupTime(order)" class="px-2 py-1.5 rounded-md bg-stone-100 text-stone-600 text-[10px] font-bold whitespace-nowrap">解除鎖定</button>
+                            <div class="flex justify-between items-center gap-2 border-b border-dashed border-stone-100 pb-2 mb-2">
+                                <div class="min-w-0 flex-1">
+                                    <span class="block text-xs text-stone-400">下單 {{ order.timeString }}</span>
+                                    <div v-if="!order.isAddon" class="mt-1 flex items-center gap-1.5" @click.stop>
+                                        <label class="text-[10px] text-stone-400 flex-shrink-0">取餐</label>
+                                        <input type="time" :value="formatPickupTimeInput(order.estimatedPickupAt)" @change="saveOrderPickupTime(order, $event.target.value)" class="min-w-0 w-24 bg-stone-50 border border-stone-200 rounded-md px-2 py-1.5 text-[11px]">
+                                        <button v-if="!order.pickupTimeLocked" @click="lockOrderPickupTime(order)" class="px-2 py-1.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold whitespace-nowrap">鎖定</button>
+                                        <button v-else @click="unlockOrderPickupTime(order)" class="px-2 py-1.5 rounded-md bg-stone-100 text-stone-600 text-[10px] font-bold whitespace-nowrap">解除</button>
+                                    </div>
+                                </div>
+                                <button @click.stop="openOrderAmountModal(order)" class="flex-shrink-0 text-xs font-bold text-primary border border-primary/20 bg-primary/5 rounded-lg px-2.5 py-2">明細／金額 ${{ Number(order.originalTotal ?? order.total ?? 0).toLocaleString('zh-TW') }}</button>
                             </div>
                             <div class="mt-2 space-y-1">
                                 <div v-for="(item, idx) in order.items" :key="item.uid || idx" class="flex justify-between items-start">
@@ -179,7 +181,7 @@
                             <div v-if="cancelSelection[order.key] && cancelSelection[order.key].source === 'pending-main'" class="mt-2 p-2 rounded-lg bg-orange-50 border border-orange-200" @click.stop>
                                 <p class="text-xs font-bold text-orange-800 mb-2">移除 {{ order.items[cancelSelection[order.key].index]?.name }} 的份數</p>
                                 <div class="flex items-center justify-between gap-2">
-                                    <div class="flex items-center gap-3"><button @click="adjustCancelQty(order,-1)" class="w-8 h-8 rounded-full bg-white border font-bold">−</button><b class="text-lg">{{ cancelSelection[order.key].qty }}</b><button @click="adjustCancelQty(order,1)" class="w-8 h-8 rounded-full bg-white border font-bold">＋</button><span class="text-xs text-stone-500">／ {{ cancelSelection[order.key].max }} 份</span></div>
+                                    <div class="flex items-center gap-3"><button @click="adjustCancelQty(order,-1)" class="w-8 h-8 rounded-md bg-white border font-bold">−</button><b class="text-lg">{{ cancelSelection[order.key].qty }}</b><button @click="adjustCancelQty(order,1)" class="w-8 h-8 rounded-md bg-white border font-bold">＋</button><span class="text-xs text-stone-500">／ {{ cancelSelection[order.key].max }} 份</span></div>
                                     <div class="flex gap-1"><button @click="cancelSelection[order.key]=null" class="px-2 py-1.5 text-xs rounded-md bg-white border">取消</button><button @click="confirmPendingItemRemoval(order)" class="px-3 py-1.5 text-xs rounded-md bg-red-600 text-white font-bold">確認移除</button></div>
                                 </div>
                             </div>
@@ -231,15 +233,22 @@
                 <div class="flex-1 overflow-y-auto p-2 space-y-2">
                     <article v-for="order in processingOrders" :key="order.key" class="p-2.5 border border-red-100 bg-red-50/20 rounded-lg shadow-sm relative">
                         
-                        <button @click.stop.prevent="deleteOrder(order)" class="absolute -top-2 -left-2 bg-red-500 text-white w-8 h-8 rounded-full flex items-center justify-center shadow-lg z-[40] active:scale-90 touch-manipulation">
+                        <button @click.stop.prevent="deleteOrder(order)" class="absolute -top-2 -left-2 bg-red-500 text-white w-8 h-8 rounded-md flex items-center justify-center shadow-lg z-[40] active:scale-90 touch-manipulation">
                             <span class="material-icons-round text-base pointer-events-none">close</span>
                         </button>
                         
                         <div>
                             <div class="flex flex-wrap justify-between items-center gap-x-2 gap-y-1 mb-2 pb-1.5 border-b border-red-100">
-                                <div class="flex items-baseline gap-2 min-w-0">
-                                    <span class="font-bold text-lg text-stone-800">#{{ order.number }}</span>
-                                    <span class="text-[11px] text-stone-400">{{ order.timeString }}</span>
+                                <div class="flex items-start gap-2 min-w-0">
+                                    <div class="min-w-0">
+                                        <div class="flex items-baseline gap-2"><span class="font-bold text-lg text-stone-800">#{{ order.number }}</span><span class="text-[11px] text-stone-400">下單 {{ order.timeString }}</span></div>
+                                        <div v-if="!order.isAddon" class="mt-1 flex items-center gap-1.5" @click.stop>
+                                            <label class="text-[10px] text-stone-400 flex-shrink-0">取餐</label>
+                                            <input type="time" :value="formatPickupTimeInput(order.estimatedPickupAt)" @change="saveOrderPickupTime(order, $event.target.value)" class="w-24 bg-white border border-red-100 rounded-md px-2 py-1 text-[11px]">
+                                            <button v-if="!order.pickupTimeLocked" @click="lockOrderPickupTime(order)" class="px-2 py-1 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold whitespace-nowrap">鎖定</button>
+                                            <button v-else @click="unlockOrderPickupTime(order)" class="px-2 py-1 rounded-md bg-stone-100 text-stone-600 text-[10px] font-bold whitespace-nowrap">解除</button>
+                                        </div>
+                                    </div>
                                 </div>
                                 <div class="flex items-center gap-1.5 flex-shrink-0">
                                     <span class="text-[10px] px-2 py-1 rounded-full font-bold" :class="order.paymentMethod === 'LINE Pay' ? 'bg-emerald-50 text-emerald-700' : 'bg-stone-100 text-stone-600'">{{ order.paymentMethod || '現金' }}</span>
@@ -255,15 +264,11 @@
                                 </div>
                             </div>
                             <div class="mb-2 flex justify-between items-center gap-2">
-                                <button @click.stop="openOrderAmountModal(order)" class="px-3 py-2 rounded-lg bg-white border border-red-100 text-xs font-bold text-primary active:bg-red-50">訂單總額 ${{ Number(order.originalTotal ?? order.total ?? 0).toLocaleString('zh-TW') }}</button>
-                                <span v-if="order.isScheduledOrder" class="text-[10px] px-2 py-1 rounded-full bg-amber-100 text-amber-800 font-bold">預定單・{{ formatPickupTime(order.estimatedPickupAt) }}</span>
-                                <span v-if="isPickupTimeLate(order)" class="text-[10px] px-2 py-1 rounded-full bg-red-100 text-red-700 font-bold">已到取餐時間</span>
-                            </div>
-                            <div v-if="!order.isAddon" class="mb-2 flex items-center gap-2" @click.stop>
-                                <label class="text-[10px] text-stone-400 flex-shrink-0">預計取餐</label>
-                                <input type="datetime-local" :value="formatDateTimeLocal(order.estimatedPickupAt)" @change="saveOrderPickupTime(order, $event.target.value)" class="min-w-0 flex-1 bg-white border border-red-100 rounded-md px-2 py-1.5 text-[11px]">
-                                <button v-if="!order.pickupTimeLocked" @click="lockOrderPickupTime(order)" class="px-2 py-1.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold whitespace-nowrap">鎖定預定單</button>
-                                <button v-else @click="unlockOrderPickupTime(order)" class="px-2 py-1.5 rounded-md bg-stone-100 text-stone-600 text-[10px] font-bold whitespace-nowrap">解除鎖定</button>
+                                <button @click.stop="openOrderAmountModal(order)" class="px-3 py-2 rounded-lg bg-white border border-red-100 text-xs font-bold text-primary active:bg-red-50">明細／金額 ${{ Number(order.originalTotal ?? order.total ?? 0).toLocaleString('zh-TW') }}</button>
+                                <div class="flex items-center gap-1 flex-wrap justify-end">
+                                    <span v-if="order.isScheduledOrder" class="text-[10px] px-2 py-1 rounded-full bg-amber-100 text-amber-800 font-bold">預定單・{{ formatPickupTime(order.estimatedPickupAt) }}</span>
+                                    <span v-if="isPickupTimeLate(order)" class="text-[10px] px-2 py-1 rounded-full bg-red-100 text-red-700 font-bold">已到取餐時間</span>
+                                </div>
                             </div>
                             <div class="space-y-0.5">
                                 <div v-for="entry in getMainOrderItems(order)" :key="entry.item.uid || entry.index" @click.stop="changeItemServed(order, entry.index, 1, entry.item)" class="flex justify-between items-center px-2 py-1.5 rounded-md border bg-white/80 border-red-100/40 active:bg-red-50">
@@ -287,13 +292,13 @@
                             <div v-if="cancelSelection[order.key] && cancelSelection[order.key].source === 'main'" class="mt-2 p-2 rounded-lg bg-orange-50 border border-orange-200" @click.stop>
                                 <p class="text-xs font-bold text-orange-800 mb-2">取消 {{ order.items[cancelSelection[order.key].index]?.name }} 的份數</p>
                                 <div class="flex items-center justify-between gap-2">
-                                    <div class="flex items-center gap-3"><button @click="adjustCancelQty(order,-1)" class="w-8 h-8 rounded-full bg-white border font-bold">−</button><b class="text-lg">{{ cancelSelection[order.key].qty }}</b><button @click="adjustCancelQty(order,1)" class="w-8 h-8 rounded-full bg-white border font-bold">＋</button><span class="text-xs text-stone-500">／ {{ order.items[cancelSelection[order.key].index]?.qty }} 份</span></div>
+                                    <div class="flex items-center gap-3"><button @click="adjustCancelQty(order,-1)" class="w-8 h-8 rounded-md bg-white border font-bold">−</button><b class="text-lg">{{ cancelSelection[order.key].qty }}</b><button @click="adjustCancelQty(order,1)" class="w-8 h-8 rounded-md bg-white border font-bold">＋</button><span class="text-xs text-stone-500">／ {{ order.items[cancelSelection[order.key].index]?.qty }} 份</span></div>
                                     <div class="flex gap-1"><button @click="cancelSelection[order.key]=null" class="px-2 py-1.5 text-xs rounded-md bg-white border">取消</button><button @click="confirmItemCancellation(order)" class="px-3 py-1.5 text-xs rounded-md bg-red-600 text-white font-bold">確認取消</button></div>
                                 </div>
                             </div>
                             <div v-if="(order.items || []).some(item => getServedItemQty(item) > 0)" class="mt-2 border border-emerald-100 rounded-lg bg-emerald-50/50 overflow-hidden" @click.stop>
                                 <button @click="expandedServedItems[order.key] = !expandedServedItems[order.key]" class="w-full px-3 py-2 flex items-center justify-between text-xs font-bold text-emerald-800">
-                                    <span>已出餐（{{ (order.items || []).reduce((sum, item) => sum + getServedItemQty(item), 0) }} 份）</span>
+                                    <span>出餐區・已出 {{ (order.items || []).reduce((sum, item) => sum + getServedItemQty(item), 0) }} 份</span>
                                     <span class="material-icons-round text-base">{{ expandedServedItems[order.key] ? 'expand_less' : 'expand_more' }}</span>
                                 </button>
                                 <div v-if="expandedServedItems[order.key]" class="px-2 pb-2 space-y-1">
@@ -337,7 +342,7 @@
                                 </div>
                                 <div v-if="cancelSelection[order.key] && cancelSelection[order.key].source === 'addon' && cancelSelection[order.key].addonKey === addon.key" class="mt-2 p-2 rounded-lg bg-orange-50 border border-orange-200" @click.stop>
                                     <p class="text-xs font-bold text-orange-800 mb-2">取消 {{ addon.items[cancelSelection[order.key].index]?.name }} 的份數</p>
-                                    <div class="flex items-center justify-between gap-2"><div class="flex items-center gap-3"><button @click="adjustCancelQty(order,-1)" class="w-8 h-8 rounded-full bg-white border font-bold">−</button><b class="text-lg">{{ cancelSelection[order.key].qty }}</b><button @click="adjustCancelQty(order,1)" class="w-8 h-8 rounded-full bg-white border font-bold">＋</button><span class="text-xs text-stone-500">／ {{ addon.items[cancelSelection[order.key].index]?.qty }} 份</span></div><div class="flex gap-1"><button @click="cancelSelection[order.key]=null" class="px-2 py-1.5 text-xs rounded-md bg-white border">取消</button><button @click="confirmItemCancellation(order)" class="px-3 py-1.5 text-xs rounded-md bg-red-600 text-white font-bold">確認取消</button></div></div>
+                                    <div class="flex items-center justify-between gap-2"><div class="flex items-center gap-3"><button @click="adjustCancelQty(order,-1)" class="w-8 h-8 rounded-md bg-white border font-bold">−</button><b class="text-lg">{{ cancelSelection[order.key].qty }}</b><button @click="adjustCancelQty(order,1)" class="w-8 h-8 rounded-md bg-white border font-bold">＋</button><span class="text-xs text-stone-500">／ {{ addon.items[cancelSelection[order.key].index]?.qty }} 份</span></div><div class="flex gap-1"><button @click="cancelSelection[order.key]=null" class="px-2 py-1.5 text-xs rounded-md bg-white border">取消</button><button @click="confirmItemCancellation(order)" class="px-3 py-1.5 text-xs rounded-md bg-red-600 text-white font-bold">確認取消</button></div></div>
                                 </div>
                                 <div v-for="(opt, idx) in (addon.checkoutOptions || [])" :key="'ao'+idx" class="flex justify-between text-xs text-stone-400"><span>{{ opt.name }}</span><span>×1</span></div>
                             </div>
@@ -346,30 +351,6 @@
                                     <span class="material-icons-round text-primary opacity-50 text-xs">edit_note</span>
                                     <input type="text" v-model="order.note" @blur="updateOrderNote(order)" placeholder="新增備註..." class="w-full bg-transparent text-xs text-stone-700 outline-none font-medium">
                                 </div>
-                            </div>
-                            <div v-if="getRefundRecords(order).length" class="mt-3 pt-3 border-t border-orange-200" @click.stop>
-                                <p class="text-xs font-bold text-orange-800 mb-2">取消／退款紀錄</p>
-                                <div v-for="record in getRefundRecords(order)" :key="record.id" class="mb-2 p-2 rounded-lg border" :class="record.status === 'completed' ? 'bg-stone-50 border-stone-200' : 'bg-orange-50 border-orange-200'">
-                                    <div class="flex justify-between items-start gap-2"><div class="min-w-0"><p class="text-xs font-bold text-stone-700">{{ (record.items || []).map(i => i.name + ' ×' + i.qty).join('、') || record.label || '取消品項' }}</p><p class="text-[10px] text-stone-400">取消：{{ formatRecordTime(record.createdAt) }}</p></div><b class="text-sm text-orange-700 whitespace-nowrap">${{ Number(record.amount || 0).toLocaleString('zh-TW') }}</b></div>
-                                    <div v-if="record.status === 'completed'" class="mt-2 text-[10px] font-bold text-emerald-700">✓ 已退款・{{ record.method || '未記錄' }}・{{ formatRecordTime(record.completedAt) }}</div>
-                                </div>
-                                <div v-for="group in getPendingRefundGroups(order)" :key="'refund-group-'+group.source" class="mt-2 p-2 rounded-lg border border-orange-200 bg-white">
-                                    <div class="flex justify-between items-center gap-2">
-                                        <b class="text-xs text-stone-700">{{ group.source }}來源・{{ group.records.length }}筆合併退款</b>
-                                        <b class="text-sm text-orange-700">${{ group.amount.toLocaleString('zh-TW') }}</b>
-                                    </div>
-                                    <p class="text-[10px] text-stone-500 mt-1">{{ group.items.map(i => i.name + ' ×' + i.qty).join('、') || '取消品項' }}</p>
-                                    <div class="flex items-center gap-2 mt-2">
-                                        <select v-if="group.source === 'LINE Pay'" :value="refundMethodSelections[order.key + ':' + group.source] || ''" @change="refundMethodSelections[order.key + ':' + group.source] = $event.target.value" class="flex-1 text-xs bg-stone-50 border rounded-md px-2 py-2">
-                                            <option value="" disabled>選擇退款方式</option>
-                                            <option value="LINE Pay">退 LINE Pay</option>
-                                            <option value="現金">退現金</option>
-                                        </select>
-                                        <span v-else class="flex-1 text-xs text-stone-500 px-2">退款方式：現金</span>
-                                        <button @click="markRefundGroupCompleted(order, group.source, refundMethodSelections[order.key + ':' + group.source])" class="px-3 py-2 rounded-md bg-primary text-white text-xs font-bold whitespace-nowrap">確認已退款</button>
-                                    </div>
-                                </div>
-                                <p v-if="getPendingRefundAmount(order) > 0" class="text-xs font-bold text-orange-700 text-right">尚有 ${{ getPendingRefundAmount(order).toLocaleString('zh-TW') }} 待退款</p>
                             </div>
                             <div class="mt-2 pt-2 border-t border-red-100 flex gap-2" @click.stop>
                                 <button v-if="isToday"
@@ -389,7 +370,7 @@
                      :class="showPrepStats ? 'translate-x-0' : 'translate-x-full'">
                     <div class="p-3 bg-stone-200 flex justify-between items-center flex-shrink-0 border-b border-stone-300">
                         <span class="text-xs font-bold text-stone-700 flex items-center gap-1"><span class="material-icons-round text-[14px] text-stone-500">list_alt</span> 總待做量</span>
-                        <button @click="showPrepStats = false" class="text-stone-400 hover:text-stone-600 bg-stone-100 rounded-full w-5 h-5 flex items-center justify-center shadow-sm"><span class="material-icons-round text-xs">close</span></button>
+                        <button @click="showPrepStats = false" class="text-stone-400 hover:text-stone-600 bg-stone-100 rounded-md w-5 h-5 flex items-center justify-center shadow-sm"><span class="material-icons-round text-xs">close</span></button>
                     </div>
                     <div class="flex-1 overflow-y-auto p-2 space-y-2 nav-scrollbar">
                         <div v-if="preparationStats.length === 0" class="text-center text-stone-400 text-xs mt-6">
@@ -455,7 +436,7 @@
                     
                     <div class="bg-white px-5 py-3.5 border-b border-stone-200 flex justify-between items-center flex-shrink-0 shadow-sm z-10">
                         <div class="flex items-center gap-3">
-                            <button v-if="isPosCheckoutView" @click="isPosCheckoutView = false" class="w-8 h-8 bg-stone-100 rounded-full flex items-center justify-center text-stone-600 hover:bg-stone-200 active:scale-95 transition-all">
+                            <button v-if="isPosCheckoutView" @click="isPosCheckoutView = false" class="w-8 h-8 bg-stone-100 rounded-md flex items-center justify-center text-stone-600 hover:bg-stone-200 active:scale-95 transition-all">
                                 <span class="material-icons-round text-sm">arrow_back_ios_new</span>
                             </button>
                             <div v-else class="w-8 h-8 bg-stone-800 text-white rounded-lg flex items-center justify-center shadow-sm">
@@ -463,7 +444,7 @@
                             </div>
                             <h2 class="font-bold text-stone-800 text-lg tracking-wide">{{ isPosCheckoutView ? '確認結帳明細' : '現場點餐收銀' }}</h2>
                         </div>
-                        <button @click="isPosModalOpen = false; isPosCheckoutView = false" class="w-8 h-8 bg-stone-100 rounded-full flex items-center justify-center text-stone-500 hover:bg-stone-200 active:scale-95 transition-all">
+                        <button @click="isPosModalOpen = false; isPosCheckoutView = false" class="w-8 h-8 bg-stone-100 rounded-md flex items-center justify-center text-stone-500 hover:bg-stone-200 active:scale-95 transition-all">
                             <span class="material-icons-round text-sm">close</span>
                         </button>
                     </div>
@@ -511,7 +492,7 @@
                                             <span v-if="cItem.options.length" class="text-xs text-stone-500 mt-1.5 bg-white px-2 py-0.5 rounded border border-stone-200 inline-block font-medium">{{ cItem.options.join(', ') }}</span>
                                         </div>
                                     </div>
-                                    <button @click="removePosCartItem(cartKey)" class="absolute top-4 right-4 w-8 h-8 flex items-center justify-center text-stone-400 hover:text-red-400 bg-white border border-stone-100 rounded-full shadow-sm active:scale-90 transition-all"><span class="material-icons-round text-sm">close</span></button>
+                                    <button @click="removePosCartItem(cartKey)" class="absolute top-4 right-4 w-8 h-8 flex items-center justify-center text-stone-400 hover:text-red-400 bg-white border border-stone-100 rounded-md shadow-sm active:scale-90 transition-all"><span class="material-icons-round text-sm">close</span></button>
                                     
                                     <div class="flex justify-between items-center mt-3 pt-3 border-t border-stone-200 border-dashed">
                                         <div class="flex items-center bg-white border border-stone-200 rounded-lg shadow-sm overflow-hidden">
@@ -607,6 +588,7 @@
             <button @click="frontTab='brand'" class="whitespace-nowrap flex-1 px-3 py-2.5 rounded-t-xl transition-colors" :class="frontTab==='brand' ? 'bg-stone-50 text-stone-800' : 'bg-stone-700 hover:bg-stone-600'">品牌設定 / 跑馬燈</button>
             <button @click="frontTab='menu'" class="whitespace-nowrap flex-1 px-3 py-2.5 rounded-t-xl transition-colors" :class="frontTab==='menu' ? 'bg-stone-50 text-stone-800' : 'bg-stone-700 hover:bg-stone-600'">菜單管理</button>
             <button @click="frontTab='categories'" class="whitespace-nowrap flex-1 px-3 py-2.5 rounded-t-xl transition-colors" :class="frontTab==='categories' ? 'bg-stone-50 text-stone-800' : 'bg-stone-700 hover:bg-stone-600'">其他設定</button>
+            <button @click="frontTab='wait'" class="whitespace-nowrap flex-1 px-3 py-2.5 rounded-t-xl transition-colors" :class="frontTab==='wait' ? 'bg-stone-50 text-stone-800' : 'bg-stone-700 hover:bg-stone-600'">等候資訊</button>
         </div>
         
         <div class="flex-1 overflow-y-auto p-4 pb-24 bg-stone-50">
@@ -625,8 +607,8 @@
                             </div>
                             <label class="flex items-center justify-between p-3 bg-stone-50 rounded-lg border border-stone-100 cursor-pointer hover:bg-stone-100 transition-colors">
                                 <div>
-                                    <p class="text-sm font-bold text-stone-700">自動顯示等候單數</p>
-                                    <p class="text-[10px] text-stone-400">開啟後將自動於前台與叫號機顯示製作中單數</p>
+                                    <p class="text-sm font-bold text-stone-700">顯示製作中訂單數</p>
+                                    <p class="text-[10px] text-stone-400">顯示已付款、正在製作的訂單數</p>
                                 </div>
                                 <input type="checkbox" v-model="marqueeSettings.showCount" class="w-5 h-5 accent-primary rounded">
                             </label>
@@ -646,14 +628,7 @@
                         </div>
                     </section>
 
-                    <section class="bg-white p-5 rounded-xl shadow-sm border border-stone-200">
-                        <h3 class="font-bold text-stone-800 mb-4 flex items-center gap-2"><span class="material-icons-round text-primary">schedule</span> 等候資訊設定</h3>
-                        <div class="space-y-3">
-                            <label class="flex items-center justify-between gap-3 p-3 rounded-lg bg-stone-50 border border-stone-100"><div><p class="text-sm font-bold text-stone-700">前台顯示等候單數</p><p class="text-[10px] text-stone-400">自動計算尚未完成的訂單數</p></div><input type="checkbox" v-model="waitSettings.showWaitingCount" class="w-5 h-5 accent-primary"></label>
-                            <label class="flex items-center justify-between gap-3 p-3 rounded-lg bg-stone-50 border border-stone-100"><div><p class="text-sm font-bold text-stone-700">前台顯示預估等候時間</p><p class="text-[10px] text-stone-400">顯示店家設定的預估分鐘數及個別訂單時間</p></div><input type="checkbox" v-model="waitSettings.showEstimatedWait" class="w-5 h-5 accent-primary"></label>
-                            <div><label class="block text-xs font-bold text-stone-500 mb-1">全店預估等候時間（分鐘）</label><input type="number" min="0" max="600" step="1" inputmode="numeric" v-model.number="waitSettings.estimatedWaitMinutes" class="w-full bg-stone-50 border border-stone-200 rounded-lg p-2.5 text-sm font-bold outline-none focus:border-primary"><p class="text-[10px] text-stone-400 mt-1">只影響新訂單及未鎖定的一般訂單；已鎖定預定單保留原時間。</p></div>
-                        </div>
-                    </section>
+
 
                     <section class="bg-white p-5 rounded-xl shadow-sm border border-stone-200">
                         <h3 class="font-bold text-stone-800 mb-4 flex items-center gap-2">
@@ -696,6 +671,17 @@
                                 <label class="block text-xs font-bold text-stone-500 mb-1">LINE 連結 (選填)</label>
                                 <input type="text" v-model="brandSettings.line" placeholder="貼上 LINE 網址 (留空則前台自動隱藏)" class="w-full bg-stone-50 border border-stone-200 rounded-lg p-2.5 text-sm outline-none focus:border-primary">
                             </div>
+                        </div>
+                    </section>
+                </div>
+
+                <div v-show="frontTab === 'wait'" class="space-y-4 animate-[fadeIn_0.2s_ease-out]">
+                    <section class="bg-white p-5 rounded-xl shadow-sm border border-stone-200">
+                        <h3 class="font-bold text-stone-800 mb-4 flex items-center gap-2"><span class="material-icons-round text-primary">schedule</span> 等候資訊設定</h3>
+                        <div class="space-y-3">
+                            <label class="flex items-center justify-between gap-3 p-3 rounded-lg bg-stone-50 border border-stone-100"><div><p class="text-sm font-bold text-stone-700">顯示尚未完成訂單數</p><p class="text-[10px] text-stone-400">包含待結帳及製作中的訂單</p></div><input type="checkbox" v-model="waitSettings.showWaitingCount" class="w-5 h-5 accent-primary"></label>
+                            <label class="flex items-center justify-between gap-3 p-3 rounded-lg bg-stone-50 border border-stone-100"><div><p class="text-sm font-bold text-stone-700">前台顯示預估等候時間</p><p class="text-[10px] text-stone-400">顯示店家設定的預估分鐘數及個別訂單時間</p></div><input type="checkbox" v-model="waitSettings.showEstimatedWait" class="w-5 h-5 accent-primary"></label>
+                            <div><label class="block text-xs font-bold text-stone-500 mb-1">全店預估等候時間（分鐘）</label><input type="number" min="0" max="600" step="1" inputmode="numeric" v-model.number="waitSettings.estimatedWaitMinutes" class="w-full bg-stone-50 border border-stone-200 rounded-lg p-2.5 text-sm font-bold outline-none focus:border-primary"><p class="text-[10px] text-stone-400 mt-1">只影響新訂單及未鎖定的一般訂單；已鎖定預定單保留原時間。</p></div>
                         </div>
                     </section>
                 </div>
@@ -1050,7 +1036,7 @@
             </div>
         </div>
 
-<button v-show="frontTab === 'menu'" @click="scrollToTop" class="absolute bottom-20 right-4 w-10 h-10 bg-stone-800/90 text-white rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-transform z-[60] backdrop-blur-sm">
+<button v-show="frontTab === 'menu'" @click="scrollToTop" class="absolute bottom-20 right-4 w-10 h-10 bg-stone-800/90 text-white rounded-md flex items-center justify-center shadow-lg active:scale-90 transition-transform z-[60] backdrop-blur-sm">
     <span class="material-icons-round text-lg">arrow_upward</span>
 </button>
         
@@ -1066,7 +1052,7 @@
         <section class="w-full max-w-md max-h-[75vh] bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col">
             <header class="p-4 bg-amber-50 border-b border-amber-100 flex items-center justify-between">
                 <div><h3 class="font-bold text-amber-900">低庫存提醒</h3><p class="text-xs text-amber-700 mt-1">以下商品庫存為 0–5 份</p></div>
-                <button @click="showLowStockModal=false" class="w-10 h-10 rounded-full bg-white text-stone-500" aria-label="關閉"><span class="material-icons-round">close</span></button>
+                <button @click="showLowStockModal=false" class="w-10 h-10 rounded-md bg-white text-stone-500" aria-label="關閉"><span class="material-icons-round">close</span></button>
             </header>
             <div class="p-3 overflow-y-auto space-y-2">
                 <div v-for="item in lowStockItems" :key="item.id" class="flex items-center justify-between gap-3 p-3 rounded-xl border border-stone-100 bg-stone-50">
@@ -1187,11 +1173,11 @@
 
     <div v-if="showBatchPickupModal" class="fixed inset-0 bg-black/60 z-[96] flex items-end sm:items-center justify-center p-3" @click.self="showBatchPickupModal=false">
         <section class="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden">
-            <header class="p-4 bg-stone-800 text-white flex items-center justify-between"><div><h3 class="font-bold">批次調整預計取餐時間</h3><p class="text-xs text-stone-300 mt-1">只調整未鎖定的一般訂單</p></div><button @click="showBatchPickupModal=false" class="w-9 h-9 rounded-full bg-white/10"><span class="material-icons-round">close</span></button></header>
+            <header class="p-4 bg-stone-800 text-white flex items-center justify-between"><div><h3 class="font-bold">批次調整預計取餐時間</h3><p class="text-xs text-stone-300 mt-1">只調整未鎖定的一般訂單</p></div><button @click="showBatchPickupModal=false" class="w-9 h-9 rounded-md bg-white/10"><span class="material-icons-round">close</span></button></header>
             <div class="p-4 space-y-3">
                 <div class="grid grid-cols-2 gap-2"><button @click="batchPickupMode='shift'" class="py-2 rounded-lg border text-sm font-bold" :class="batchPickupMode==='shift' ? 'bg-primary text-white border-primary' : 'bg-stone-50 text-stone-600 border-stone-200'">提前／延後分鐘數</button><button @click="batchPickupMode='set'" class="py-2 rounded-lg border text-sm font-bold" :class="batchPickupMode==='set' ? 'bg-primary text-white border-primary' : 'bg-stone-50 text-stone-600 border-stone-200'">統一設定時間</button></div>
                 <div v-if="batchPickupMode==='shift'"><label class="block text-xs text-stone-500 font-bold mb-1">分鐘數（正數延後、負數提前）</label><input type="number" inputmode="numeric" v-model.number="batchPickupMinutes" class="w-full border border-stone-200 bg-stone-50 rounded-lg p-3 text-sm"></div>
-                <div v-else><label class="block text-xs text-stone-500 font-bold mb-1">統一預計取餐時間</label><input type="datetime-local" v-model="batchPickupTime" class="w-full border border-stone-200 bg-stone-50 rounded-lg p-3 text-sm"></div>
+                <div v-else><label class="block text-xs text-stone-500 font-bold mb-1">統一預計取餐時間</label><input type="time" v-model="batchPickupTime" class="w-full border border-stone-200 bg-stone-50 rounded-lg p-3 text-sm"></div>
                 <p class="text-[10px] text-stone-400">已鎖定的預定單不會被修改；若與其他鎖定時間產生先後衝突，系統會提醒。</p>
                 <div class="flex gap-2"><button @click="showBatchPickupModal=false" class="flex-1 py-2.5 rounded-lg border border-stone-200 text-stone-600 text-sm font-bold">取消</button><button @click="applyBatchPickupAdjustment" class="flex-1 py-2.5 rounded-lg bg-primary text-white text-sm font-bold">套用調整</button></div>
             </div>
@@ -1201,8 +1187,8 @@
     <div v-if="showOrderAmountModal && selectedAmountOrder" class="fixed inset-0 bg-black/60 z-[95] flex items-end sm:items-center justify-center p-3" @click.self="showOrderAmountModal=false">
         <section class="w-full max-w-md max-h-[82vh] bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col">
             <header class="p-4 bg-stone-800 text-white flex items-center justify-between">
-                <div><h3 class="font-bold">訂單總額</h3><p class="text-xs text-stone-300 mt-1">#{{ selectedAmountOrder.number }}</p></div>
-                <button @click="showOrderAmountModal=false" class="w-9 h-9 rounded-full bg-white/10 text-white" aria-label="關閉"><span class="material-icons-round">close</span></button>
+                <div><h3 class="font-bold">明細／金額</h3><p class="text-xs text-stone-300 mt-1">#{{ selectedAmountOrder.number }}</p></div>
+                <button @click="showOrderAmountModal=false" class="w-9 h-9 rounded-md bg-white/10 text-white" aria-label="關閉"><span class="material-icons-round">close</span></button>
             </header>
             <div class="p-4 overflow-y-auto space-y-3">
                 <div class="rounded-xl border border-stone-200 p-3 space-y-2">
@@ -1222,6 +1208,24 @@
                         </div>
                     </div>
                     <p v-else class="text-xs text-stone-400 text-center py-5 bg-stone-50 rounded-lg">目前沒有退款紀錄</p>
+                                <div v-for="group in getPendingRefundGroups(selectedAmountOrder)" :key="'refund-group-'+group.source" class="mt-2 p-2 rounded-lg border border-orange-200 bg-white">
+                                    <div class="flex justify-between items-center gap-2">
+                                        <b class="text-xs text-stone-700">{{ group.source }}來源・{{ group.records.length }}筆合併退款</b>
+                                        <b class="text-sm text-orange-700">${{ group.amount.toLocaleString('zh-TW') }}</b>
+                                    </div>
+                                    <p class="text-[10px] text-stone-500 mt-1">{{ group.items.map(i => i.name + ' ×' + i.qty).join('、') || '取消品項' }}</p>
+                                    <div class="flex items-center gap-2 mt-2">
+                                        <select v-if="group.source === 'LINE Pay'" :value="refundMethodSelections[selectedAmountOrder.key + ':' + group.source] || ''" @change="refundMethodSelections[selectedAmountOrder.key + ':' + group.source] = $event.target.value" class="flex-1 text-xs bg-stone-50 border rounded-md px-2 py-2">
+                                            <option value="" disabled>選擇退款方式</option>
+                                            <option value="LINE Pay">退 LINE Pay</option>
+                                            <option value="現金">退現金</option>
+                                        </select>
+                                        <span v-else class="flex-1 text-xs text-stone-500 px-2">退款方式：現金</span>
+                                        <button @click="markRefundGroupCompleted(selectedAmountOrder, group.source, refundMethodSelections[selectedAmountOrder.key + ':' + group.source])" class="px-3 py-2 rounded-md bg-primary text-white text-xs font-bold whitespace-nowrap">確認已退款</button>
+                                    </div>
+                                </div>
+                                <p v-if="getPendingRefundAmount(selectedAmountOrder) > 0" class="text-xs font-bold text-orange-700 text-right">尚有 ${{ getPendingRefundAmount(selectedAmountOrder).toLocaleString('zh-TW') }} 待退款</p>
+                            </div>
                 </div>
             </div>
         </section>
@@ -1607,6 +1611,7 @@ const moveCategoryDown = (idx) => {
                                     total: Number(order.total) || 0,
                                     checkoutOptions: Array.isArray(order.checkoutOptions) ? order.checkoutOptions : [],
                                     estimatedPickupAt: Number(order.estimatedPickupAt) || null,
+                                    originalPickupAt: Number(order.originalPickupAt) || Number(order.estimatedPickupAt) || null,
                                     isScheduledOrder: order.isScheduledOrder === true,
                                     items: (order.items || []).filter(Boolean).map(item => ({
                                         name: item.name || '',
@@ -1957,6 +1962,7 @@ const saveFrontEndSettings = async () => {
                     if (!createdAt) return;
                     const oldBase = createdAt + previousWaitMinutes * 60000;
                     const offset = current.pickupTimeOffsetMinutes !== undefined ? Number(current.pickupTimeOffsetMinutes) || 0 : (Number(current.estimatedPickupAt) ? (Number(current.estimatedPickupAt) - oldBase) / 60000 : 0);
+                    if (!Number(current.originalPickupAt) && Number(current.estimatedPickupAt)) current.originalPickupAt = Number(current.estimatedPickupAt);
                     current.pickupTimeOffsetMinutes = offset;
                     current.estimatedPickupAt = Math.max(createdAt, createdAt + nextWaitMinutes * 60000 + offset * 60000);
                     current.pickupTimeSource = offset ? 'manual_offset' : 'system';
@@ -2075,15 +2081,18 @@ const salesReport = computed(() => {
                 });
             });
             const prepAlertCounts = computed(() => {
-                const counts = { total: 0, byId: {} };
+                const counts = { total: 0, byId: {}, byName: {} };
                 const today = `${new Date().getFullYear()}/${String(new Date().getMonth()+1).padStart(2,'0')}/${String(new Date().getDate()).padStart(2,'0')}`;
                 allOrders.value.filter(order => !order.isAddon && order.dateString === today && ['paid', 'cancel_requested'].includes(order.status)).forEach(order => (order.items || []).forEach(item => {
                     const qty = getRemainingItemQty(item);
                     if (qty <= 0) return;
                     counts.total += qty;
-                    if (item.id !== undefined && item.id !== null) {
+                    if (item.id !== undefined && item.id !== null && String(item.id).trim() !== '') {
                         const id = String(item.id);
                         counts.byId[id] = (counts.byId[id] || 0) + qty;
+                    } else {
+                        const itemName = String(item.name || '').replace(/ \[加點\]$/, '').trim();
+                        if (itemName) counts.byName[itemName] = (counts.byName[itemName] || 0) + qty;
                     }
                 }));
                 return counts;
@@ -2091,8 +2100,13 @@ const salesReport = computed(() => {
             const getPrepAlertRuleCount = (rule) => {
                 if (!rule) return 0;
                 if (rule.type === 'all') return prepAlertCounts.value.total;
-                if (rule.type === 'group') return (rule.itemIds || []).reduce((sum, id) => sum + (prepAlertCounts.value.byId[String(id)] || 0), 0);
-                return prepAlertCounts.value.byId[String(rule.itemId || '')] || 0;
+                const getLegacyNameCount = (id) => {
+                    const menuItem = menuSettings.value.find(item => String(item.id) === String(id));
+                    return menuItem ? (prepAlertCounts.value.byName[String(menuItem.name || '').trim()] || 0) : 0;
+                };
+                if (rule.type === 'group') return (rule.itemIds || []).reduce((sum, id) => sum + (prepAlertCounts.value.byId[String(id)] || 0) + getLegacyNameCount(id), 0);
+                const id = String(rule.itemId || '');
+                return (prepAlertCounts.value.byId[id] || 0) + getLegacyNameCount(id);
             };
             const addPrepAlertRule = () => {
                 const firstItem = menuSettings.value.find(item => item && item.id !== undefined && item.id !== null);
@@ -2467,6 +2481,7 @@ const salesReport = computed(() => {
                         originalBaseTotal: Number(posFinalTotal.value) || 0,
                         originalAddonTotal: 0,
                         estimatedPickupAt: Date.now() + currentWaitMinutes * 60000,
+                        originalPickupAt: Date.now() + currentWaitMinutes * 60000,
                         pickupTimeOffsetMinutes: 0,
                         pickupTimeLocked: false,
                         isScheduledOrder: false,
@@ -2935,6 +2950,10 @@ ${itemSummary || '取消品項'}
                         return;
                     }
                     delete refundMethodSelections.value[`${order.key}:${sourceMethod}`];
+                    const refreshedOrderSnap = await get(dbRef(db, `orders/${order.key}`));
+                    if (refreshedOrderSnap.exists() && selectedAmountOrder.value?.key === order.key) {
+                        selectedAmountOrder.value = { ...refreshedOrderSnap.val(), key: order.key };
+                    }
                 } catch (error) { alert('更新退款狀態失敗：' + (error?.message || error)); }
             };
 
@@ -3133,21 +3152,25 @@ const getMainOrderItems = (order) => (order?.items || [])
 const formatPickupTime = (timestamp) => {
     const value = Number(timestamp);
     if (!value) return '未設定';
-    return new Date(value).toLocaleString('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+    return new Date(value).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
 };
-const formatDateTimeLocal = (timestamp) => {
+const formatPickupTimeInput = (timestamp) => {
     const value = Number(timestamp);
     if (!value) return '';
     const date = new Date(value);
     const pad = n => String(n).padStart(2, '0');
-    return `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 const isPickupTimeLate = (order) => !!order?.isScheduledOrder && Number(order.estimatedPickupAt) > 0 && Number(order.estimatedPickupAt) <= currentTime.value && (order.items || []).some(item => getRemainingItemQty(item) > 0);
 const saveOrderPickupTime = async (order, value) => {
-    const timestamp = new Date(value).getTime();
-    if (!order?.key || !Number.isFinite(timestamp)) { alert('請選擇正確的預計取餐時間。'); return; }
     const waitMinutes = Number(waitSettings.value.estimatedWaitMinutes) || 0;
-    const createdAt = Number(order.createdAt) || Date.now();
+    const createdAt = Number(order?.createdAt) || Date.now();
+    const baseTimestamp = Number(order?.estimatedPickupAt) || createdAt;
+    const timeParts = String(value || '').match(/^(\d{2}):(\d{2})$/);
+    if (!order?.key || !timeParts) { alert('請選擇正確的預計取餐時間。'); return; }
+    const pickupDate = new Date(baseTimestamp);
+    pickupDate.setHours(Number(timeParts[1]), Number(timeParts[2]), 0, 0);
+    const timestamp = pickupDate.getTime();
     const oldTimestamp = Number(order.estimatedPickupAt) || (createdAt + waitMinutes * 60000);
     if (timestamp < createdAt) { alert('預計取餐時間不能早於訂單成立時間。'); return; }
     const offset = (timestamp - (createdAt + waitMinutes * 60000)) / 60000;
@@ -3160,12 +3183,14 @@ const saveOrderPickupTime = async (order, value) => {
         const targetResult = await runTransaction(dbRef(db, `orders/${order.key}`), current => {
             if (!current || !['pending', 'paid', 'cancel_requested'].includes(current.status)) return;
             actualOldTimestamp = Number(current.estimatedPickupAt) || ((Number(current.createdAt) || createdAt) + waitMinutes * 60000);
+            if (!Number(current.originalPickupAt)) current.originalPickupAt = actualOldTimestamp;
             current.estimatedPickupAt = timestamp;
             current.pickupTimeOffsetMinutes = offset;
             current.pickupTimeSource = 'manual';
             return current;
         });
         if (!targetResult.committed) { alert('訂單狀態已變更，時間未更新。'); return; }
+        await update(dbRef(db, `pickupLookup/${order.key}`), { estimatedPickupAt: timestamp, originalPickupAt: Number(order.originalPickupAt) || actualOldTimestamp });
         const delta = timestamp - actualOldTimestamp;
         let cursor = timestamp;
         let lockedConflict = false;
@@ -3176,19 +3201,22 @@ const saveOrderPickupTime = async (order, value) => {
                 if (lockedTime) cursor = Math.max(cursor, lockedTime);
                 continue;
             }
-            const oldNextTime = Number(nextOrder.estimatedPickupAt) || (Number(nextOrder.createdAt) + waitMinutes * 60000);
+            const nextCreatedAt = Number(nextOrder.createdAt) || Date.now();
+            const oldNextTime = Number(nextOrder.estimatedPickupAt) || (nextCreatedAt + waitMinutes * 60000);
             const candidate = Math.max(oldNextTime + delta, cursor + 60000);
             const result = await runTransaction(dbRef(db, `orders/${nextOrder.key}`), current => {
                 if (!current || current.pickupTimeLocked || current.isScheduledOrder || !['pending', 'paid', 'cancel_requested'].includes(current.status)) return;
-                const currentExistingTime = Number(current.estimatedPickupAt) || ((Number(current.createdAt) || nextCreatedAt) + waitMinutes * 60000);
+                const currentCreatedAt = Number(current.createdAt) || nextCreatedAt;
+                const currentExistingTime = Number(current.estimatedPickupAt) || (currentCreatedAt + waitMinutes * 60000);
                 if (Math.abs(currentExistingTime - oldNextTime) > 1000) return;
+                if (!Number(current.originalPickupAt)) current.originalPickupAt = currentExistingTime;
                 current.estimatedPickupAt = candidate;
-                const currentCreatedAt = Number(current.createdAt) || 0;
                 current.pickupTimeOffsetMinutes = currentCreatedAt ? (candidate - (currentCreatedAt + waitMinutes * 60000)) / 60000 : 0;
                 current.pickupTimeSource = current.pickupTimeOffsetMinutes ? 'manual_offset' : 'system';
                 return current;
             });
             if (!result.committed) lockedConflict = true;
+            else await update(dbRef(db, `pickupLookup/${nextOrder.key}`), { estimatedPickupAt: candidate, originalPickupAt: Number(nextOrder.originalPickupAt) || oldNextTime });
             cursor = candidate;
         }
         if (lockedConflict) alert('已更新這筆訂單，但後續有已鎖定時間或同步中的訂單造成順序衝突，請人工確認排隊時間。');
@@ -3222,8 +3250,13 @@ const applyBatchPickupAdjustment = async () => {
     if (!active.length) { alert('目前沒有可批次調整的未鎖定訂單。'); return; }
     let targetTime = null;
     if (batchPickupMode.value === 'set') {
-        targetTime = new Date(batchPickupTime.value).getTime();
-        if (!Number.isFinite(targetTime)) { alert('請先選擇統一預計取餐時間。'); return; }
+        const timeParts = String(batchPickupTime.value || '').match(/^(\d{2}):(\d{2})$/);
+        if (!timeParts) { alert('請先選擇統一預計取餐時間。'); return; }
+        const referenceOrder = active[0];
+        const referenceTimestamp = Number(referenceOrder.estimatedPickupAt) || Number(referenceOrder.createdAt) || Date.now();
+        const targetDate = new Date(referenceTimestamp);
+        targetDate.setHours(Number(timeParts[1]), Number(timeParts[2]), 0, 0);
+        targetTime = targetDate.getTime();
         if (active.some(order => Number(order.createdAt) > targetTime)) { alert('統一取餐時間不能早於部分訂單的成立時間。'); return; }
     } else if (!Number.isFinite(Number(batchPickupMinutes.value))) { alert('請輸入有效的調整分鐘數。'); return; }
     const activeKeys = new Set(active.map(order => order.key));
@@ -3242,6 +3275,7 @@ const applyBatchPickupAdjustment = async () => {
     try {
         const results = await Promise.all(active.map((order, index) => runTransaction(dbRef(db, `orders/${order.key}`), current => {
             if (!current || current.pickupTimeLocked || current.isScheduledOrder || !['pending', 'paid', 'cancel_requested'].includes(current.status)) return;
+            if (!Number(current.originalPickupAt) && Number(current.estimatedPickupAt)) current.originalPickupAt = Number(current.estimatedPickupAt);
             current.estimatedPickupAt = proposed[index];
             const createdAt = Number(current.createdAt) || 0;
             current.pickupTimeOffsetMinutes = createdAt ? (proposed[index] - (createdAt + (Number(waitSettings.value.estimatedWaitMinutes) || 0) * 60000)) / 60000 : 0;
@@ -3249,7 +3283,10 @@ const applyBatchPickupAdjustment = async () => {
             return current;
         })));
         if (results.some(result => !result.committed)) alert('部分訂單在調整期間已被其他裝置更新，請重新檢查。');
-        else showBatchPickupModal.value = false;
+        else {
+            await Promise.all(active.map((order, index) => update(dbRef(db, `pickupLookup/${order.key}`), { estimatedPickupAt: proposed[index], originalPickupAt: Number(order.originalPickupAt) || Number(order.estimatedPickupAt) || proposed[index] })));
+            showBatchPickupModal.value = false;
+        }
     } catch (error) { alert('批次調整失敗：' + (error?.message || error)); }
 };
 
@@ -3283,8 +3320,10 @@ const updateServedQty = async (order, itemIndex, delta, addonKey = null, addonIt
                     ? String(item?.name || '').endsWith(' [加點]') && sameServedItemIdentity(item, expectedItem, true)
                     : sameServedItemIdentity(item, expectedItem);
                 if (!items[resolvedIndex] || !identityMatches(items[resolvedIndex])) {
-                    const identityIndex = items.findIndex(identityMatches);
-                    if (identityIndex >= 0) resolvedIndex = identityIndex;
+                    const sourceItems = Array.isArray(order?.items) ? order.items : [];
+                    const occurrenceRank = sourceItems.slice(0, Number(itemIndex)).filter(identityMatches).length;
+                    const identityIndexes = items.reduce((found, item, index) => { if (identityMatches(item)) found.push(index); return found; }, []);
+                    if (identityIndexes[occurrenceRank] !== undefined) resolvedIndex = identityIndexes[occurrenceRank];
                     else return;
                 }
             }
@@ -3437,7 +3476,7 @@ const toggleItemReady = (order, itemIndex) => changeItemServed(order, itemIndex,
                 dailyRevenue, cashRevenue, linePayRevenue, completedOrdersCount, lowStockItems, showLowStockModal, restoreAutoDisabledStockItem, toggleMenuItemActive, getOrderItemStock, readyToPickupOrders, reportRefundRecords, salesReport, showReport, updateStatus, exportCombinedReport, cancelRequestedOrders, approveCancellation, rejectCancellation, archiveOrder,
                 shopIsOpen, toggleShopStatus, deleteOrder, deleteHistoryOrder, deleteOrderItem, openPendingItemSelector, confirmPendingItemRemoval, toggleItemReady,
                 deleteAllOrdersByDate, currentTab, frontTab, isDesktop, menuSettings, 
-                brandSettings, waitSettings, savedWaitMinutes, showBatchPickupModal, batchPickupMode, batchPickupMinutes, batchPickupTime, formatPickupTime, formatDateTimeLocal, saveOrderPickupTime, lockOrderPickupTime, unlockOrderPickupTime, isPickupTimeLate, applyBatchPickupAdjustment,
+                brandSettings, waitSettings, savedWaitMinutes, showBatchPickupModal, batchPickupMode, batchPickupMinutes, batchPickupTime, formatPickupTime, formatPickupTimeInput, saveOrderPickupTime, lockOrderPickupTime, unlockOrderPickupTime, isPickupTimeLate, applyBatchPickupAdjustment,
                 menuCategories, newCategory, addCategory, removeCategory, 
                 sharedOptionGroups, addSharedGroup, removeSharedGroup, importSharedGroup, 
                 saveFrontEndSettings, addMenuItem, moveMenuUp, moveMenuDown, 
