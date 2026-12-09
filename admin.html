@@ -588,7 +588,6 @@
             <button @click="frontTab='brand'" class="whitespace-nowrap flex-1 px-3 py-2.5 rounded-t-xl transition-colors" :class="frontTab==='brand' ? 'bg-stone-50 text-stone-800' : 'bg-stone-700 hover:bg-stone-600'">品牌設定 / 跑馬燈</button>
             <button @click="frontTab='menu'" class="whitespace-nowrap flex-1 px-3 py-2.5 rounded-t-xl transition-colors" :class="frontTab==='menu' ? 'bg-stone-50 text-stone-800' : 'bg-stone-700 hover:bg-stone-600'">菜單管理</button>
             <button @click="frontTab='categories'" class="whitespace-nowrap flex-1 px-3 py-2.5 rounded-t-xl transition-colors" :class="frontTab==='categories' ? 'bg-stone-50 text-stone-800' : 'bg-stone-700 hover:bg-stone-600'">其他設定</button>
-            <button @click="frontTab='wait'" class="whitespace-nowrap flex-1 px-3 py-2.5 rounded-t-xl transition-colors" :class="frontTab==='wait' ? 'bg-stone-50 text-stone-800' : 'bg-stone-700 hover:bg-stone-600'">等候資訊</button>
         </div>
         
         <div class="flex-1 overflow-y-auto p-4 pb-24 bg-stone-50">
@@ -671,17 +670,6 @@
                                 <label class="block text-xs font-bold text-stone-500 mb-1">LINE 連結 (選填)</label>
                                 <input type="text" v-model="brandSettings.line" placeholder="貼上 LINE 網址 (留空則前台自動隱藏)" class="w-full bg-stone-50 border border-stone-200 rounded-lg p-2.5 text-sm outline-none focus:border-primary">
                             </div>
-                        </div>
-                    </section>
-                </div>
-
-                <div v-show="frontTab === 'wait'" class="space-y-4 animate-[fadeIn_0.2s_ease-out]">
-                    <section class="bg-white p-5 rounded-xl shadow-sm border border-stone-200">
-                        <h3 class="font-bold text-stone-800 mb-4 flex items-center gap-2"><span class="material-icons-round text-primary">schedule</span> 等候資訊設定</h3>
-                        <div class="space-y-3">
-                            <label class="flex items-center justify-between gap-3 p-3 rounded-lg bg-stone-50 border border-stone-100"><div><p class="text-sm font-bold text-stone-700">顯示尚未完成訂單數</p><p class="text-[10px] text-stone-400">包含待結帳及製作中的訂單</p></div><input type="checkbox" v-model="waitSettings.showWaitingCount" class="w-5 h-5 accent-primary"></label>
-                            <label class="flex items-center justify-between gap-3 p-3 rounded-lg bg-stone-50 border border-stone-100"><div><p class="text-sm font-bold text-stone-700">前台顯示預估等候時間</p><p class="text-[10px] text-stone-400">顯示店家設定的預估分鐘數及個別訂單時間</p></div><input type="checkbox" v-model="waitSettings.showEstimatedWait" class="w-5 h-5 accent-primary"></label>
-                            <div><label class="block text-xs font-bold text-stone-500 mb-1">全店預估等候時間（分鐘）</label><input type="number" min="0" max="600" step="1" inputmode="numeric" v-model.number="waitSettings.estimatedWaitMinutes" class="w-full bg-stone-50 border border-stone-200 rounded-lg p-2.5 text-sm font-bold outline-none focus:border-primary"><p class="text-[10px] text-stone-400 mt-1">只影響新訂單及未鎖定的一般訂單；已鎖定預定單保留原時間。</p></div>
                         </div>
                     </section>
                 </div>
@@ -832,6 +820,15 @@
 </div>       
 
 <div v-show="frontTab === 'categories'" class="space-y-4 animate-[fadeIn_0.2s_ease-out]">
+
+    <section class="bg-white p-5 rounded-xl shadow-sm border border-stone-200">
+        <h3 class="font-bold text-stone-800 mb-4 flex items-center gap-2"><span class="material-icons-round text-primary">schedule</span> 等候資訊設定</h3>
+        <div class="space-y-3">
+            <label class="flex items-center justify-between gap-3 p-3 rounded-lg bg-stone-50 border border-stone-100"><div><p class="text-sm font-bold text-stone-700">前台顯示預估等候時間</p><p class="text-[10px] text-stone-400">顯示店家設定的預估分鐘數及個別訂單時間</p></div><input type="checkbox" v-model="waitSettings.showEstimatedWait" class="w-5 h-5 accent-primary"></label>
+            <div><label class="block text-xs font-bold text-stone-500 mb-1">全店預估等候時間（分鐘）</label><input type="number" min="0" max="600" step="1" inputmode="numeric" v-model.number="waitSettings.estimatedWaitMinutes" class="w-full bg-stone-50 border border-stone-200 rounded-lg p-2.5 text-sm font-bold outline-none focus:border-primary"><p class="text-[10px] text-stone-400 mt-1">只影響新訂單及未鎖定的一般訂單；已鎖定預定單保留原時間。</p></div>
+        </div>
+    </section>
+
     
     <section class="bg-white rounded-xl shadow-sm border border-stone-200 overflow-hidden">
         <header @click="activeCategoryTab = activeCategoryTab === 'categories' ? '' : 'categories'" class="p-4 bg-stone-50 flex justify-between items-center cursor-pointer hover:bg-stone-100 transition-colors">
@@ -1814,7 +1811,7 @@ const moveCategoryDown = (idx) => {
             
             const waitingOrdersCount = computed(() => {
                 const todayOrders = allOrders.value.filter(order => order.dateString === `${new Date().getFullYear()}/${(new Date().getMonth()+1).toString().padStart(2,'0')}/${new Date().getDate().toString().padStart(2,'0')}`);
-                return todayOrders.filter(o => o.status === 'paid' || o.status === 'cancel_requested').length;
+                return todayOrders.filter(o => !o.isAddon && o.status === 'paid').length;
             });
             const waitingOrdersTotalCount = computed(() => {
                 const today = `${new Date().getFullYear()}/${String(new Date().getMonth()+1).padStart(2,'0')}/${String(new Date().getDate()).padStart(2,'0')}`;
@@ -1822,8 +1819,7 @@ const moveCategoryDown = (idx) => {
             });
             const updateMarqueeCount = () => {
                 const updates = {};
-                if (marqueeSettings.value.showCount) updates['marqueeData/count'] = waitingOrdersCount.value;
-                if (waitSettings.value.showWaitingCount) updates['marqueeData/waitingCount'] = waitingOrdersTotalCount.value;
+                updates['marqueeData/count'] = waitingOrdersCount.value;
                 if (Object.keys(updates).length) update(dbRef(db), updates);
             };
 
