@@ -1303,7 +1303,7 @@
 
 <script type="module">
 
-    const { createApp, ref, computed, onMounted, watch } = window.Vue || {};
+    import { createApp, ref, computed, onMounted, watch } from 'https://unpkg.com/vue@3/dist/vue.esm-browser.js';
     
 
     import { getDatabase, ref as rawDbRef, onValue, get, update, set, remove, push, serverTimestamp, runTransaction } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
@@ -1314,9 +1314,6 @@
 
     import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 
-    if (!createApp || !ref || !computed || !onMounted || !watch) {
-        throw new Error('Vue 3 載入失敗：請確認網路可連線至 unpkg.com。');
-    }
 
 
 
