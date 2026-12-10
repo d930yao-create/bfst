@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v1.1 2026-12-10 修改：送單防重複、末三碼鎖定與取餐號順延規則、訂單畫面監聽修正、台灣時間校正、固定 Vue 版本、移除 hover 效果 -->
 <html lang="zh-TW">
 <head>
     <meta charset="UTF-8">
@@ -22,7 +23,6 @@
         };
     </script>
 
-    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
     
@@ -82,10 +82,10 @@
                     <span v-if="shopIsOpen" class="status-done px-4 h-10 flex items-center justify-center rounded-full text-sm font-bold border border-[#D8B99A] shadow-sm">● 營業中</span>
                     <span v-else class="bg-stone-200 text-stone-500 px-4 h-10 flex items-center justify-center rounded-full text-sm font-bold border border-stone-300 shadow-sm">● 休息中</span>                
 
-                    <a v-if="brandInfo.ig" :href="brandInfo.ig" target="_blank" class="px-5 h-10 bg-stone-100 border border-stone-200 rounded-full flex items-center justify-center text-stone-500 hover:text-stone-800 transition-colors shadow-sm active:scale-95">
+                    <a v-if="brandInfo.ig" :href="brandInfo.ig" target="_blank" class="px-5 h-10 bg-stone-100 border border-stone-200 rounded-full flex items-center justify-center text-stone-500 transition-colors shadow-sm active:scale-95">
                         <span class="font-bold text-xs">INSTAGRAM</span>
                     </a>
-                    <a v-if="brandInfo.line" :href="brandInfo.line" target="_blank" class="px-5 h-10 bg-stone-100 border border-stone-200 rounded-full flex items-center justify-center text-stone-500 hover:text-stone-800 transition-colors shadow-sm active:scale-95">
+                    <a v-if="brandInfo.line" :href="brandInfo.line" target="_blank" class="px-5 h-10 bg-stone-100 border border-stone-200 rounded-full flex items-center justify-center text-stone-500 transition-colors shadow-sm active:scale-95">
                         <span class="font-bold text-xs">LINE</span>
                     </a>
                 </div>
@@ -97,7 +97,7 @@
                         <span class="text-xs font-bold text-brick flex items-center gap-1">
                             <span class="material-icons-round text-sm">campaign</span> 店內公告
                         </span>
-                        <button @click="isAnnounceExpanded = !isAnnounceExpanded" class="text-[11px] text-brick hover:text-red-900 font-bold flex items-center gap-1 bg-white/90 px-2.5 py-0.5 rounded-full border border-red-200 shadow-xs active:scale-95 transition-all">
+                        <button @click="isAnnounceExpanded = !isAnnounceExpanded" class="text-[11px] text-brick font-bold flex items-center gap-1 bg-white/90 px-2.5 py-0.5 rounded-full border border-red-200 shadow-xs active:scale-95 transition-all">
                             <span class="material-icons-round text-[13px] text-brick/80">unfold_more</span>
                             <span>{{ isAnnounceExpanded ? '上下滑動 · 收合' : '上下滑動觀看 · 點擊放大' }}</span>
                         </button>
@@ -117,15 +117,11 @@
                     <button @click="enterShop" 
                         :disabled="!shopIsOpen && !myOrder"
                         class="w-full py-5 rounded-2xl font-bold text-xl shadow-lg flex items-center justify-center gap-2 transition-all active:scale-95"
-                        :class="(!shopIsOpen && !myOrder) ? 'bg-stone-200 text-stone-400 cursor-not-allowed' : 'bg-brick text-white hover:bg-red-900 shadow-red-100'">
+                        :class="(!shopIsOpen && !myOrder) ? 'bg-stone-200 text-stone-400 cursor-not-allowed' : 'bg-brick text-white shadow-red-100'">
                         <span class="material-icons-round text-2xl">{{ myOrder ? 'receipt_long' : 'flatware' }}</span>
                         {{ myOrder ? '查看我的訂單' : (shopIsOpen ? '開始點餐' : '暫停點餐') }}
                     </button>
 
-                    <button @click="isTrackingMode=true" class="w-full py-5 bg-white border-2 border-stone-100 text-stone-600 rounded-2xl font-bold text-xl shadow-sm flex items-center justify-center gap-2 active:scale-95 transition-transform hover:bg-stone-50 hover:border-stone-200">
-                        <span class="material-icons-round text-2xl text-yellow-500">search</span>
-                        QR Code 訂單追蹤
-                    </button>
                 </div>
             </div>
 
@@ -277,11 +273,6 @@
                         </template>
                         <p v-if="pickupTimeUpdated" class="text-xs text-emerald-700 font-bold mt-1">取餐時間已更新</p>
                     </div>
-                    <div v-if="myOrder.trackingToken && !myOrderFromNumberTracking" class="mt-4 p-4 rounded-xl border border-stone-100 bg-stone-50 text-center">
-                        <p class="text-sm font-bold text-stone-700 mb-2">跨裝置追蹤訂單</p>
-                        <img v-if="trackingQrDataUrl" :src="trackingQrDataUrl" alt="訂單追蹤 QR Code" class="w-40 h-40 mx-auto bg-white p-2 rounded-lg">
-                        <p class="text-[11px] text-stone-500 mt-2">可用手機相機掃描，或截圖保存 QR Code；請勿轉傳給他人。</p>
-                    </div>
                     <div v-if="myOrder.status === 'cancel_requested'" class="mt-4 p-3 bg-amber-50 text-amber-800 rounded-xl text-xs leading-relaxed">已收到您的取消申請，店員確認後會更新結果，請稍候。</div>
                     <div v-if="myOrder.status === 'cancelled'" class="mt-4 p-3 bg-stone-100 text-stone-600 rounded-xl text-xs">這筆訂單已取消，若要重新購買，請返回首頁重新點餐。</div>
                 </div>
@@ -420,8 +411,8 @@
 
     <div v-if="isTrackingMode" class="fixed inset-0 bg-white z-40 flex flex-col items-center justify-center p-6 animate-[slideUp_0.3s_ease-out]">
         <button @click="isTrackingMode=false" class="absolute top-6 right-6 text-stone-400 p-2"><span class="material-icons-round text-4xl">close</span></button>
-        <h2 class="text-3xl font-bold text-stone-800 mb-2 serif">QR Code 訂單追蹤</h2>
-        <p class="text-stone-500 text-center text-base mb-6 leading-relaxed">為保護訂單資料，已改用專屬 QR Code 查詢。請使用手機相機掃描結帳後取得的 QR Code，即可查看最新進度。</p>
+        <h2 class="text-3xl font-bold text-stone-800 mb-2 serif">訂單追蹤</h2>
+        <p class="text-stone-500 text-center text-base mb-6 leading-relaxed">正在查詢訂單進度，請稍候。</p>
         <p v-if="trackError" class="text-brick font-bold mb-6 text-center animate-[fadeIn_0.3s_ease-out]">{{ trackError }}</p>
         <button @click="isTrackingMode=false; trackError=''" class="w-full max-w-xs py-5 bg-brick text-white rounded-xl font-bold text-xl shadow-lg active:scale-95 transition-transform">知道了</button>
     </div>
@@ -443,7 +434,7 @@
                             <span v-else class="text-xs text-stone-400 mt-1">{{ cItem.item.desc }}</span>
                         </div>
                         <div class="flex items-center gap-3 mt-1">
-                            <button @click="deleteCartItem(cartKey)" class="text-stone-300 hover:text-red-400 p-1 active:scale-90 transition-transform">
+                            <button @click="deleteCartItem(cartKey)" class="text-stone-300 p-1 active:scale-90 transition-transform">
                                 <span class="material-icons-round text-sm">delete</span>
                             </button>
                             <span class="text-stone-500 font-bold">x{{ cItem.qty }}</span>
@@ -477,7 +468,7 @@
                 
                 <div v-if="!isAppending" class="mb-2 p-4 bg-stone-50 rounded-xl border border-stone-100">
                     <label class="block text-sm font-bold text-stone-600 mb-2 text-center">請輸入手機末三碼 取餐用</label>
-                    <input type="tel" maxlength="5" v-model="phoneSuffix" placeholder="輸入末三碼" class="w-full bg-white border border-stone-200 rounded-lg p-3 text-center text-xl font-bold outline-none focus:border-brick tracking-widest text-brick">
+                    <input type="tel" inputmode="numeric" maxlength="3" :value="phoneSuffix" @input="handlePhoneSuffixInput" placeholder="輸入末三碼" class="w-full bg-white border border-stone-200 rounded-lg p-3 text-center text-xl font-bold outline-none focus:border-brick tracking-widest text-brick">
                 </div>
             </div>
 
@@ -494,11 +485,10 @@
  </div>
  
 <script type="module">
-    import { createApp, ref, computed, onMounted, watch } from 'https://unpkg.com/vue@3/dist/vue.esm-browser.js';
+    import { createApp, ref, computed, onMounted, watch } from 'https://unpkg.com/vue@3.5.13/dist/vue.esm-browser.js';
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
     import { getDatabase, ref as rawDbRef, push, onValue, serverTimestamp, remove, get, set, update } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
     import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
-    import QRCode from "https://cdn.jsdelivr.net/npm/qrcode@1.5.4/+esm";
 
     function applyBrandThemeColor(inputColor) {
         const hex = /^#[0-9a-fA-F]{6}$/.test(inputColor || '') ? inputColor : '#9E5A5A';
@@ -598,7 +588,6 @@
             
             const myOrder = ref(null);
             const myAddonOrder = ref(null); 
-            const trackingQrDataUrl = ref('');
             const customerUid = ref(null);
             const isSubmitting = ref(false);
             const currentCallingNumber = ref(null);
@@ -617,6 +606,24 @@
             const isTrackedNumberCalled = ref(false);
 
             const phoneSuffix = ref('');
+            const handlePhoneSuffixInput = (event) => {
+                const digits = String(event?.target?.value || '').replace(/\D/g, '').slice(0, 3);
+                phoneSuffix.value = digits;
+                if (event?.target && event.target.value !== digits) event.target.value = digits;
+            };
+            // 以 Firebase 伺服器時間校正，並固定用台灣時區產生日期／時間，避免顧客手機時間不準造成訂單日期錯誤
+            let serverTimeOffset = 0;
+            const serverNow = () => Date.now() + serverTimeOffset;
+            const getTaipeiDateTimeParts = () => {
+                const parts = {};
+                new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+                    .formatToParts(new Date(serverNow())).forEach(part => { parts[part.type] = part.value; });
+                return { dateString: `${parts.year}/${parts.month}/${parts.day}`, timeString: `${parts.hour === '24' ? '00' : parts.hour}:${parts.minute}` };
+            };
+            let myOrderUnsubscribe = null;
+            let myAddonUnsubscribe = null;
+            const stopMyOrderListener = () => { if (myOrderUnsubscribe) { myOrderUnsubscribe(); myOrderUnsubscribe = null; } };
+            const stopMyAddonListener = () => { if (myAddonUnsubscribe) { myAddonUnsubscribe(); myAddonUnsubscribe = null; } };
             const isAppending = ref(false);
             const checkoutOptions = ref([]);
             const selectedCheckoutOptions = ref([]);
@@ -660,17 +667,6 @@
                 if (!value) return '';
                 return new Date(value).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
             };
-            watch(() => myOrder.value?.trackingToken, async token => {
-                trackingQrDataUrl.value = '';
-                if (!token || myOrderFromNumberTracking.value) return;
-                try {
-                    const trackingUrl = new URL('./index.html', window.location.href);
-                    trackingUrl.searchParams.set('track', token);
-                    trackingQrDataUrl.value = await QRCode.toDataURL(trackingUrl.toString(), { width: 240, margin: 1, errorCorrectionLevel: 'M' });
-                } catch (error) {
-                    console.warn('產生訂單追蹤 QR Code 失敗：', error);
-                }
-            });
 
             watch(() => ({ key: myOrder.value?.key, eta: myOrder.value?.estimatedPickupAt }), (nextValue, previousValue) => {
                 if (nextValue?.key && nextValue.key === previousValue?.key && nextValue.eta && Number(nextValue.eta) !== Number(previousValue.eta || 0)) {
@@ -689,6 +685,7 @@
                     return;
                 }
                 onValue(dbRef(db, '.info/connected'), (snap) => { isConnected.value = snap.val() === true; });
+                onValue(dbRef(db, '.info/serverTimeOffset'), (snap) => { serverTimeOffset = Number(snap.val()) || 0; });
                 onValue(dbRef(db, 'brandInfo'), (snapshot) => {
                     if (snapshot.val()) {
                         brandInfo.value = { ...brandInfo.value, ...snapshot.val() };
@@ -751,7 +748,8 @@
                     const savedOrderKey = localStorage.getItem(storageKey('market_order_key'));
                     if (savedOrderKey) {
                         const savedOrderRef = dbRef(db, `orders/${savedOrderKey}`);
-                        onValue(savedOrderRef, (snapshot) => {
+                        stopMyOrderListener();
+                        myOrderUnsubscribe = onValue(savedOrderRef, (snapshot) => {
                             const data = snapshot.val();
                             if (data && data.ownerUid === customerUid.value) {
                                 myOrder.value = { ...data, key: snapshot.key };
@@ -767,7 +765,8 @@
                     }
                     const savedAddonKey = localStorage.getItem(storageKey('market_addon_key'));
                     if (savedAddonKey) {
-                        onValue(dbRef(db, `orders/${savedAddonKey}`), (snapshot) => {
+                        stopMyAddonListener();
+                        myAddonUnsubscribe = onValue(dbRef(db, `orders/${savedAddonKey}`), (snapshot) => {
                             const data = snapshot.val();
                             if (data && data.ownerUid === customerUid.value) myAddonOrder.value = { ...data, key: snapshot.key };
                             else { myAddonOrder.value = null; localStorage.removeItem(storageKey('market_addon_key')); }
@@ -979,19 +978,29 @@
             };
 
             const submitOrder = async () => {
+                if (isSubmitting.value) return;
                 let finalNumber = '';
                 let queueLatestPickupAt = 0;
                 const ordersRef = dbRef(db, 'orders');
 
                 if (!isAppending.value) {
-                    const suffixStr = phoneSuffix.value ? phoneSuffix.value.toString().trim() : '';
-                    if (suffixStr.length < 3 || suffixStr.length > 5) {
-                        alert('為了方便取餐，請輸入手機「末三碼」或「末四碼」喔！');
+                    const suffixStr = String(phoneSuffix.value || '').replace(/\D/g, '');
+                    if (!/^\d{3}$/.test(suffixStr)) {
+                        alert('為了方便取餐，請輸入手機「末三碼」（3 位數字）喔！');
                         return;
                     }
+                    isSubmitting.value = true;
 
-                    const todayStr = `${new Date().getFullYear()}/${(new Date().getMonth()+1).toString().padStart(2,'0')}/${new Date().getDate().toString().padStart(2,'0')}`;
-                    const snapshot = await get(dbRef(db, 'publicQueue'));
+                    const todayStr = getTaipeiDateTimeParts().dateString;
+                    let snapshot;
+                    try {
+                        snapshot = await get(dbRef(db, 'publicQueue'));
+                    } catch (queueReadError) {
+                        console.error('讀取取餐號碼失敗：', queueReadError);
+                        isSubmitting.value = false;
+                        alert('目前無法確認取餐號碼，訂單尚未送出，購物車已保留。請確認網路後再試一次。');
+                        return;
+                    }
                     const activeNumbers = [];
                     if (snapshot.exists()) {
                         snapshot.forEach(child => {
@@ -1005,52 +1014,24 @@
                         });
                     }
 
+                    // 撞號規則：001 重複 → 0011、0012 … 0019 → 00110 … 00199
                     finalNumber = suffixStr;
                     if (activeNumbers.includes(suffixStr)) {
-                        if (suffixStr.length === 3) {
-                            let counter = Math.floor(Math.random() * 9) + 1;
-                            let attempts = 0;
-                            while (activeNumbers.includes(`${suffixStr}${counter}`) && attempts < 10) {
-                                counter++;
-                                if (counter > 9) counter = 1;
-                                attempts++;
-                            }
-                            finalNumber = (attempts >= 10) ? `${suffixStr}${Math.floor(Math.random() * 90) + 10}` : `${suffixStr}${counter}`;
-                            alert(`📢 真巧！您的末三碼有人使用了。系統自動微調取餐單號為「${finalNumber}」，請憑此號碼取餐喔！`);
-
-                        } else if (suffixStr.length === 4) {
-                            let counter = Math.floor(Math.random() * 9) + 1;
-                            let attempts = 0;
-                            while (activeNumbers.includes(`${suffixStr}${counter}`) && attempts < 10) {
-                                counter++;
-                                if (counter > 9) counter = 1;
-                                attempts++;
-                            }
-                            if (attempts >= 10) {
-                                do { finalNumber = String(Math.floor(Math.random() * 90000) + 10000); } while (activeNumbers.includes(finalNumber));
-                            } else {
-                                finalNumber = `${suffixStr}${counter}`;
-                            }
-                            alert(`📢 號碼重複提醒！系統為您自動微調取餐單號為「${finalNumber}」，請以此號碼為準喔！`);
-
-                        } else {
-                            let newNum = suffixStr;
-                            let attempts = 0;
-                            while (activeNumbers.includes(newNum) && attempts < 20) {
-                                let lastDigit = Math.floor(Math.random() * 10);
-                                newNum = suffixStr.slice(0, 4) + lastDigit;
-                                attempts++;
-                            }
-                            if (attempts >= 20) {
-                                do { newNum = String(Math.floor(Math.random() * 90000) + 10000); } while (activeNumbers.includes(newNum));
-                            }
-                            finalNumber = newNum;
-                            alert(`📢 太有緣了！五碼居然也重複。系統已微調您的取餐單號為「${finalNumber}」，請以此取餐！`);
+                        let nextNumber = '';
+                        for (let n = 1; n <= 99; n++) {
+                            const candidate = `${suffixStr}${n}`;
+                            if (!activeNumbers.includes(candidate)) { nextNumber = candidate; break; }
                         }
+                        if (!nextNumber) {
+                            isSubmitting.value = false;
+                            alert('這組末三碼今天已被使用太多次，請改輸入其他三位數字（例如手機中間三碼）再送出。');
+                            return;
+                        }
+                        finalNumber = nextNumber;
+                        alert(`📢 真巧！您的末三碼有人使用了。系統自動微調取餐單號為「${finalNumber}」，請憑此號碼取餐喔！`);
                     }
                 }
  
-                if (isSubmitting.value) return;
                 isSubmitting.value = true;
                 let currentWaitMinutes = Math.max(0, Number(waitSettings.value.estimatedWaitMinutes) || 0);
                 try {
@@ -1071,9 +1052,7 @@
                 }
                 // 顧客送出訂單時先不扣庫存；由店員確認收款、進入製作中時才統一扣庫存。
                 
-                const now = new Date();
-                const timeString = `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`;
-                const dateString = `${now.getFullYear()}/${(now.getMonth()+1).toString().padStart(2,'0')}/${now.getDate().toString().padStart(2,'0')}`;
+                const { timeString, dateString } = getTaipeiDateTimeParts();
                 const chosenCheckoutOptions = selectedCheckoutOptions.value.map(id => {
                     return activeCheckoutOptions.value.find(o => o.id === id);
                 }).filter(o => o);
@@ -1082,7 +1061,7 @@
                     const addonData = {
                         ownerUid: customerUid.value,
                         number: myOrder.value.number, parentKey: myOrder.value.key, isAddon: true, items: newCartItems,
-                        checkoutOptions: chosenCheckoutOptions, total: finalTotal.value, originalTotal: finalTotal.value, originalBaseTotal: finalTotal.value, originalAddonTotal: 0, estimatedPickupAt: Date.now() + currentWaitMinutes * 60000, originalPickupAt: Date.now() + currentWaitMinutes * 60000, pickupTimeOffsetMinutes: 0, pickupTimeLocked: false, isScheduledOrder: false, status: 'pending', stockDeducted: false,
+                        checkoutOptions: chosenCheckoutOptions, total: finalTotal.value, originalTotal: finalTotal.value, originalBaseTotal: finalTotal.value, originalAddonTotal: 0, estimatedPickupAt: serverNow() + currentWaitMinutes * 60000, originalPickupAt: serverNow() + currentWaitMinutes * 60000, pickupTimeOffsetMinutes: 0, pickupTimeLocked: false, isScheduledOrder: false, status: 'pending', stockDeducted: false,
                         createdAt: serverTimestamp(), timeString: timeString, dateString: dateString
                     };
                     const newRef = push(ordersRef);
@@ -1096,7 +1075,8 @@
                     }
                     localStorage.setItem(storageKey('market_addon_key'), newRef.key);
                     
-                    onValue(dbRef(db, `orders/${newRef.key}`), (snapshot) => {
+                    stopMyAddonListener();
+                    myAddonUnsubscribe = onValue(dbRef(db, `orders/${newRef.key}`), (snapshot) => {
                         const data = snapshot.val();
                         if (data) myAddonOrder.value = { ...data, key: snapshot.key };
                         else { myAddonOrder.value = null; localStorage.removeItem(storageKey('market_addon_key')); }
@@ -1105,7 +1085,7 @@
                     return; 
                 }
                 
-                const nextEstimatedPickupAt = Math.max(Date.now() + currentWaitMinutes * 60000, queueLatestPickupAt);
+                const nextEstimatedPickupAt = Math.max(serverNow() + currentWaitMinutes * 60000, queueLatestPickupAt);
                 const trackingToken = createTrackingToken();
                 const newOrderData = {
                     ownerUid: customerUid.value,
@@ -1142,7 +1122,8 @@
                 myOrder.value = { ...newOrderData, key: newRef.key };
                 cart.value = {}; isConfirming.value = false; isSubmitting.value = false;
 
-                onValue(dbRef(db, `orders/${newRef.key}`), (snapshot) => {
+                stopMyOrderListener();
+                myOrderUnsubscribe = onValue(dbRef(db, `orders/${newRef.key}`), (snapshot) => {
                     const data = snapshot.val();
                     if (data) {
                         myOrder.value = { ...data, key: snapshot.key };
@@ -1154,6 +1135,8 @@
             };
 
             const resetOrder = () => {
+                stopMyOrderListener();
+                stopMyAddonListener();
                 myOrder.value = null;
                 myAddonOrder.value = null;
                 trackedNumber.value = null;
@@ -1173,6 +1156,8 @@
             };
 
             const startNewOrder = () => {
+                stopMyOrderListener();
+                stopMyAddonListener();
                 myOrder.value = null;
                 myAddonOrder.value = null;
                 trackedNumber.value = null;
@@ -1246,10 +1231,6 @@
                 });
             };
 
-            const startTracking = () => {
-                trackError.value = '請使用手機相機掃描訂單 QR Code，即可開啟安全的訂單進度頁面。';
-                isTrackingMode.value = true;
-            };
 
             const stopTracking = () => {
                 trackedNumber.value = null;
@@ -1282,16 +1263,16 @@
             return { 
                 brandInfo, marqueeData, waitSettings, pickupTimeUpdated, formatPickupTime,
                 groupedMenu, 
-                menu, cart, myOrder, trackingQrDataUrl, isSubmitting, currentCallingNumber,
+                menu, cart, myOrder, isSubmitting, currentCallingNumber,
                 getItemCount, addToCart, removeFromCart, cartCount, cartTotal, submitOrder, getStatusText,
                 shopIsOpen, showDetails, isConfirming, openConfirmation,
                 resetOrder, cancelOrder, requestCancellation, showPickupModal, closePickupModal,
                 progressSteps, getProgressStep, getStatusIcon, getStatusDescription, getStatusBadgeClass, getStatusPanelClass,
-                isTrackingMode, tempTrackInput, startTracking, trackedNumber, trackedOrderKey, myOrderFromNumberTracking, isTrackedNumberCalled, stopTracking,
+                isTrackingMode, tempTrackInput, trackedNumber, trackedOrderKey, myOrderFromNumberTracking, isTrackedNumberCalled, stopTracking,
                 hasEnteredShop, enterShop, trackError,
                 selectedItemForOptions, optSelections, isOptSelected, handleOptSelect, confirmAddOptions,
                 optionQty, changeOptionQty, canIncreaseOptionQty,
-                phoneSuffix, 
+                phoneSuffix, handlePhoneSuffixInput,
                 isWaitingForMeal, 
                 isAppending, startAppend, myAddonOrder, cancelAddon,
                 checkoutOptions, activeCheckoutOptions, checkoutOptionGroups, toggleCheckoutOption, selectedCheckoutOptions, finalTotal, isConnected,

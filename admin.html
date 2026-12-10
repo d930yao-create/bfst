@@ -1,4 +1,6 @@
 <!DOCTYPE html>
+<!-- v1.2 2026-12-10 修改：銷售報表加入取消訂單與退款紀錄明細 -->
+<!-- v1.1 2026-12-10 修改：清空訂單前強制匯出報表、收款失敗自動退回庫存、加點合併改用最新主單資料、POS 取餐號順延規則、裝置時間錯誤提醒、固定 Vue 版本、移除 hover 效果 -->
 <html lang="zh-Hant-TW">
 <head>
     <meta charset="UTF-8">
@@ -36,7 +38,7 @@
         }
     </style>
 
-    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://unpkg.com/vue@3.5.13/dist/vue.global.js"></script>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
     
@@ -82,6 +84,9 @@
 <div v-if="!isConnected" class="bg-orange-500 text-white text-[10px] py-1 text-center font-bold animate-pulse z-[100] w-full absolute top-0 left-0">
         ⚠️ 網路連線中斷，請檢查連線
     </div>
+<div v-if="isConnected && isDeviceClockWrong" class="bg-red-600 text-white text-xs py-2 px-3 text-center font-bold z-[100] w-full absolute top-0 left-0 shadow-md">
+        ⚠️ 這台裝置的時間不準確，可能造成訂單日期與報表錯誤。請到裝置「設定」開啟「自動設定日期與時間」。
+    </div>
 
     <div v-if="!isLoggedIn" class="fixed inset-0 bg-stone-100 z-50 flex items-center justify-center">
         <main class="bg-white p-8 rounded-2xl shadow-xl w-80 text-center">
@@ -89,7 +94,7 @@
             <p class="text-xs text-stone-500 mb-4">後台登入</p>
             <input type="text" v-model="loginUser" placeholder="登入帳號" class="w-full bg-stone-50 border border-stone-200 rounded-lg p-3 mb-3 text-center outline-none focus:border-primary">
             <input type="password" v-model="loginPass" placeholder="登入密碼" @keyup.enter="checkLogin" class="w-full bg-stone-50 border border-stone-200 rounded-lg p-3 mb-6 text-center outline-none focus:border-primary">
-            <button @click="checkLogin" class="w-full bg-stone-800 text-white font-bold py-3 rounded-lg hover:bg-black transition-colors">登入</button>
+            <button @click="checkLogin" class="w-full bg-stone-800 text-white font-bold py-3 rounded-lg transition-colors">登入</button>
             <p v-if="loginError" class="text-red-500 text-xs mt-4 break-words">{{ loginError }}</p>
         </main>
     </div>
@@ -105,7 +110,7 @@
             <button v-if="lowStockItems.length" @click="showLowStockModal=true" class="flex items-center gap-1 rounded-lg px-2 py-1 bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold whitespace-nowrap" title="查看低庫存商品">
                 <span class="material-icons-round text-sm">inventory_2</span>低庫存 {{ lowStockItems.length }}
             </button>
-            <button @click="showReport=true" class="flex items-center gap-2 ml-auto min-w-0 rounded-lg px-2 py-1 hover:bg-stone-50 active:bg-stone-100" title="營收報表">
+            <button @click="showReport=true" class="flex items-center gap-2 ml-auto min-w-0 rounded-lg px-2 py-1 active:bg-stone-100" title="營收報表">
                 <span class="text-right leading-tight"><span class="block text-[10px] text-stone-400">{{ isToday ? '今日營收' : '歷史營收' }}</span><span class="block text-lg sm:text-xl font-bold text-primary tabular-nums">${{ dailyRevenue }}</span></span>
                 <span class="material-icons-round text-stone-400 text-lg">bar_chart</span>
             </button>
@@ -174,7 +179,7 @@
                                     <div class="flex items-center gap-2">
                                         <span class="text-sm font-bold text-stone-700">${{ (Number(item.price) * Number(item.qty || 0)).toLocaleString('zh-TW') }}</span>
                                         <span class="text-sm font-bold text-stone-500">x{{ item.qty }}</span>
-                                        <button @click.stop.prevent="openPendingItemSelector(order, idx)" class="text-stone-300 hover:text-red-400 p-2 -mr-2 active:scale-90 touch-manipulation">
+                                        <button @click.stop.prevent="openPendingItemSelector(order, idx)" class="text-stone-300 p-2 -mr-2 active:scale-90 touch-manipulation">
                                             <span class="material-icons-round text-sm pointer-events-none">close</span>
                                         </button>
                                     </div>
@@ -206,11 +211,11 @@
                             
                             <!-- 收款雙按鈕 (低彩度素色設計) -->
                             <div v-if="isToday" class="mt-3 flex gap-2">
-                                <button @click="updateStatus(order, 'paid', '現金')" class="flex-1 py-2 rounded-lg text-xs font-bold bg-stone-200 text-stone-700 hover:bg-stone-300 active:scale-95 transition-all flex items-center justify-center gap-1 shadow-sm">
+                                <button @click="updateStatus(order, 'paid', '現金')" class="flex-1 py-2 rounded-lg text-xs font-bold bg-stone-200 text-stone-700 active:scale-95 transition-all flex items-center justify-center gap-1 shadow-sm">
                                     <span class="material-icons-round text-sm text-stone-500">payments</span>
                                     {{ order.isAddon ? '現金併單' : '現金' }}
                                 </button>
-                                <button @click="updateStatus(order, 'paid', 'LINE Pay')" class="flex-1 py-2 rounded-lg text-xs font-bold bg-emerald-100 text-emerald-800 hover:bg-emerald-200 active:scale-95 transition-all flex items-center justify-center gap-1 shadow-sm">
+                                <button @click="updateStatus(order, 'paid', 'LINE Pay')" class="flex-1 py-2 rounded-lg text-xs font-bold bg-emerald-100 text-emerald-800 active:scale-95 transition-all flex items-center justify-center gap-1 shadow-sm">
                                     <span class="material-icons-round text-sm text-emerald-600">qr_code_2</span>
                                     {{ order.isAddon ? 'LINEPay併單' : 'LINE Pay' }}
                                 </button>
@@ -288,7 +293,7 @@
                                     <div class="flex items-center gap-1.5 flex-shrink-0">
                                         <span class="text-sm font-bold text-stone-700">${{ (Number(entry.item.price) * getRemainingItemQty(entry.item)).toLocaleString('zh-TW') }}</span>
                                         <span class="text-sm font-bold text-stone-600 w-8 text-right">x{{ getRemainingItemQty(entry.item) }}</span>
-                                        <button v-if="order.status === 'paid' || order.status === 'cancel_requested'" @click.stop.prevent="openCancelSelector(order, 'main', entry.index)" class="p-1.5 rounded-md text-stone-300 hover:text-red-500 hover:bg-red-50" title="取消份數">
+                                        <button v-if="order.status === 'paid' || order.status === 'cancel_requested'" @click.stop.prevent="openCancelSelector(order, 'main', entry.index)" class="p-1.5 rounded-md text-stone-300" title="取消份數">
                                             <span class="material-icons-round text-base">delete_outline</span>
                                         </button>
                                     </div>
@@ -340,7 +345,7 @@
                                     <div class="flex items-center gap-2 flex-shrink-0">
                                         <b class="text-sm text-stone-700">${{ (Number(item.price) * getRemainingItemQty(item)).toLocaleString('zh-TW') }}</b>
                                         <b class="text-sm text-stone-600">×{{ getRemainingItemQty(item) }}</b>
-                                        <button v-if="order.status === 'paid' || order.status === 'cancel_requested'" @click.stop.prevent="openCancelSelector(order, 'addon', idx, addon.key)" class="p-1.5 rounded-md text-stone-300 hover:text-red-500 hover:bg-red-50" title="取消份數">
+                                        <button v-if="order.status === 'paid' || order.status === 'cancel_requested'" @click.stop.prevent="openCancelSelector(order, 'addon', idx, addon.key)" class="p-1.5 rounded-md text-stone-300" title="取消份數">
                                             <span class="material-icons-round text-base">delete_outline</span>
                                         </button>
                                     </div>
@@ -360,7 +365,7 @@
                             <div class="mt-2 pt-2 border-t border-red-100 flex gap-2" @click.stop>
                                 <button v-if="isToday"
                                     @click.stop.prevent="updateStatus(order, 'done')"
-                                    class="flex-1 min-h-[44px] rounded-lg bg-primary text-white text-sm font-bold shadow-sm hover:brightness-95 active:scale-[0.99] transition-all flex items-center justify-center gap-2"
+                                    class="flex-1 min-h-[44px] rounded-lg bg-primary text-white text-sm font-bold shadow-sm active:scale-[0.99] transition-all flex items-center justify-center gap-2"
                                     :disabled="!canCompleteOrder(order)"
                                     :class="!canCompleteOrder(order) ? 'opacity-40 cursor-not-allowed' : ''">
                                     <span class="material-icons-round text-base">campaign</span>
@@ -375,7 +380,7 @@
                      :class="showPrepStats ? 'translate-x-0' : 'translate-x-full'">
                     <div class="p-3 bg-stone-200 flex justify-between items-center flex-shrink-0 border-b border-stone-300">
                         <span class="text-xs font-bold text-stone-700 flex items-center gap-1"><span class="material-icons-round text-[14px] text-stone-500">list_alt</span> 出餐準備總覽</span>
-                        <button @click="showPrepStats = false" class="text-stone-400 hover:text-stone-600 bg-stone-100 rounded-md w-5 h-5 flex items-center justify-center shadow-sm"><span class="material-icons-round text-xs">close</span></button>
+                        <button @click="showPrepStats = false" class="text-stone-400 bg-stone-100 rounded-md w-5 h-5 flex items-center justify-center shadow-sm"><span class="material-icons-round text-xs">close</span></button>
                     </div>
                     <div class="p-2 border-b border-stone-200 bg-white"><label class="block text-[10px] font-bold text-stone-500 mb-1">統計取餐時間截至</label><input type="time" v-model="prepOverviewCutoff" class="w-full border border-stone-200 bg-stone-50 rounded-lg px-2 py-1.5 text-xs"><p class="text-[9px] text-stone-400 mt-1">合計一般製作中與預定單待製作的未出餐份數</p></div>
                     <div class="flex-1 overflow-y-auto p-2 space-y-2 nav-scrollbar">
@@ -387,7 +392,7 @@
                             
                             <div @click="(stat.details.length > 1 || stat.details[0].option !== '基本 / 原味') ? togglePrepItem(stat.statKey) : null"
                                  class="flex justify-between items-center p-2.5 transition-colors"
-                                 :class="(stat.details.length > 1 || stat.details[0].option !== '基本 / 原味') ? 'cursor-pointer hover:bg-stone-50' : ''">
+                                 :class="(stat.details.length > 1 || stat.details[0].option !== '基本 / 原味') ? 'cursor-pointer' : ''">
                                 
                                 <div class="flex items-center gap-1.5 min-w-0 flex-1">
                                     <span v-if="stat.details.length > 1 || stat.details[0].option !== '基本 / 原味'" 
@@ -442,7 +447,7 @@
                     
                     <div class="bg-white px-5 py-3.5 border-b border-stone-200 flex justify-between items-center flex-shrink-0 shadow-sm z-10">
                         <div class="flex items-center gap-3">
-                            <button v-if="isPosCheckoutView" @click="isPosCheckoutView = false" class="w-8 h-8 bg-stone-100 rounded-md flex items-center justify-center text-stone-600 hover:bg-stone-200 active:scale-95 transition-all">
+                            <button v-if="isPosCheckoutView" @click="isPosCheckoutView = false" class="w-8 h-8 bg-stone-100 rounded-md flex items-center justify-center text-stone-600 active:scale-95 transition-all">
                                 <span class="material-icons-round text-sm">arrow_back_ios_new</span>
                             </button>
                             <div v-else class="w-8 h-8 bg-stone-800 text-white rounded-lg flex items-center justify-center shadow-sm">
@@ -450,7 +455,7 @@
                             </div>
                             <h2 class="font-bold text-stone-800 text-lg tracking-wide">{{ isPosCheckoutView ? '確認結帳明細' : '現場點餐收銀' }}</h2>
                         </div>
-                        <button @click="isPosModalOpen = false; isPosCheckoutView = false" class="w-8 h-8 bg-stone-100 rounded-md flex items-center justify-center text-stone-500 hover:bg-stone-200 active:scale-95 transition-all">
+                        <button @click="isPosModalOpen = false; isPosCheckoutView = false" class="w-8 h-8 bg-stone-100 rounded-md flex items-center justify-center text-stone-500 active:scale-95 transition-all">
                             <span class="material-icons-round text-sm">close</span>
                         </button>
                     </div>
@@ -459,7 +464,7 @@
                         
                         <div v-show="!isPosCheckoutView" class="absolute inset-0 flex flex-col bg-stone-100/50">
                             <div class="flex-1 overflow-y-auto p-5 grid grid-cols-2 sm:grid-cols-3 gap-4 nav-scrollbar content-start pb-28">
-                                <article v-for="item in activeMenuSettings" :key="item.id" class="bg-white p-4 rounded-2xl border border-stone-200 shadow-sm flex flex-col cursor-pointer active:scale-95 transition-transform hover:border-stone-400" @click="addPosCart(item)">
+                                <article v-for="item in activeMenuSettings" :key="item.id" class="bg-white p-4 rounded-2xl border border-stone-200 shadow-sm flex flex-col cursor-pointer active:scale-95 transition-transform" @click="addPosCart(item)">
                                     <span class="font-bold text-stone-800 text-base mb-3 leading-tight">{{ item.name }}</span>
                                     <div class="flex justify-between items-end mt-auto">
                                         <span class="text-lg text-stone-800 font-bold serif">${{ item.price }}</span>
@@ -498,13 +503,13 @@
                                             <span v-if="cItem.options.length" class="text-xs text-stone-500 mt-1.5 bg-white px-2 py-0.5 rounded border border-stone-200 inline-block font-medium">{{ cItem.options.join(', ') }}</span>
                                         </div>
                                     </div>
-                                    <button @click="removePosCartItem(cartKey)" class="absolute top-4 right-4 w-8 h-8 flex items-center justify-center text-stone-400 hover:text-red-400 bg-white border border-stone-100 rounded-md shadow-sm active:scale-90 transition-all"><span class="material-icons-round text-sm">close</span></button>
+                                    <button @click="removePosCartItem(cartKey)" class="absolute top-4 right-4 w-8 h-8 flex items-center justify-center text-stone-400 bg-white border border-stone-100 rounded-md shadow-sm active:scale-90 transition-all"><span class="material-icons-round text-sm">close</span></button>
                                     
                                     <div class="flex justify-between items-center mt-3 pt-3 border-t border-stone-200 border-dashed">
                                         <div class="flex items-center bg-white border border-stone-200 rounded-lg shadow-sm overflow-hidden">
-                                            <button @click="decreasePosCart(cartKey)" class="w-10 h-10 flex items-center justify-center text-stone-500 hover:bg-stone-50 active:bg-stone-100 transition-colors"><span class="material-icons-round text-lg">remove</span></button>
+                                            <button @click="decreasePosCart(cartKey)" class="w-10 h-10 flex items-center justify-center text-stone-500 active:bg-stone-100 transition-colors"><span class="material-icons-round text-lg">remove</span></button>
                                             <span class="w-10 text-center font-bold text-stone-700 bg-stone-50/50 h-10 flex items-center justify-center border-x border-stone-100 text-lg">{{ cItem.qty }}</span>
-                                            <button @click="increasePosCart(cartKey)" class="w-10 h-10 flex items-center justify-center text-stone-500 hover:bg-stone-50 active:bg-stone-100 transition-colors"><span class="material-icons-round text-lg">add</span></button>
+                                            <button @click="increasePosCart(cartKey)" class="w-10 h-10 flex items-center justify-center text-stone-500 active:bg-stone-100 transition-colors"><span class="material-icons-round text-lg">add</span></button>
                                         </div>
                                         <span class="font-bold text-xl text-stone-800">${{ ((Number(cItem.item.price) || 0) + (Number(cItem.optionsPrice) || 0)) * cItem.qty }}</span>
                                     </div>
@@ -571,7 +576,7 @@
     <div class="relative w-full sm:w-32 flex-shrink-0">
         <input type="tel" inputmode="numeric" maxlength="3" :value="posPhoneSuffix" @input="handlePosPhoneSuffixInput" placeholder="末三碼" class="w-full h-full bg-stone-50 border-2 border-stone-200 rounded-2xl text-center text-xl font-bold text-stone-700 outline-none focus:border-stone-800 focus:bg-white transition-colors tracking-widest px-2 py-4 shadow-sm">
     </div>
-    <button @click="submitPosOrder" :disabled="isPosSubmitting || posCartCount <= 0 || !/^\d{3}$/.test(posPhoneSuffix)" class="flex-1 bg-primary hover:brightness-90 text-white font-bold py-4 rounded-2xl disabled:opacity-40 disabled:grayscale active:scale-95 flex items-center justify-center gap-2 transition-all shadow-lg text-xl">
+    <button @click="submitPosOrder" :disabled="isPosSubmitting || posCartCount <= 0 || !/^\d{3}$/.test(posPhoneSuffix)" class="flex-1 bg-primary text-white font-bold py-4 rounded-2xl disabled:opacity-40 disabled:grayscale active:scale-95 flex items-center justify-center gap-2 transition-all shadow-lg text-xl">
         <span class="material-icons-round">{{ isPosSubmitting ? 'hourglass_top' : 'check_circle' }}</span> {{ isPosSubmitting ? '送單處理中…' : '確認結帳送單' }}
     </button>
 </div>
@@ -584,29 +589,29 @@
         </main>
 
         <footer class="bg-white p-2 border-t flex justify-start lg:justify-center gap-2 flex-shrink-0 safe-area-bottom shadow-[0_-5px_10px_rgba(0,0,0,0.02)] overflow-x-auto nav-scrollbar w-full">
-            <button @click="currentTab='menu'" class="flex-shrink-0 whitespace-nowrap text-xs text-stone-500 font-bold hover:text-primary flex items-center gap-1 px-3 py-2 bg-stone-100 rounded-full active:scale-95">
+            <button @click="currentTab='menu'" class="flex-shrink-0 whitespace-nowrap text-xs text-stone-500 font-bold flex items-center gap-1 px-3 py-2 bg-stone-100 rounded-full active:scale-95">
                 <span class="material-icons-round text-sm">edit_note</span> 前台管理
             </button>
-            <button @click="showSearchModal = true" class="flex-shrink-0 whitespace-nowrap text-xs text-stone-600 font-bold hover:text-stone-800 flex items-center gap-1 px-3 py-2 bg-stone-200 rounded-full active:scale-95">
+            <button @click="showSearchModal = true" class="flex-shrink-0 whitespace-nowrap text-xs text-stone-600 font-bold flex items-center gap-1 px-3 py-2 bg-stone-200 rounded-full active:scale-95">
                 <span class="material-icons-round text-sm">search</span> 搜尋訂單
             </button>
-            <button @click="isPosModalOpen = true" class="flex-shrink-0 whitespace-nowrap text-xs text-stone-600 font-bold hover:text-stone-800 flex items-center gap-1 px-3 py-2 bg-stone-200 rounded-full active:scale-95">
+            <button @click="isPosModalOpen = true" class="flex-shrink-0 whitespace-nowrap text-xs text-stone-600 font-bold flex items-center gap-1 px-3 py-2 bg-stone-200 rounded-full active:scale-95">
                 <span class="material-icons-round text-sm">point_of_sale</span> 現場點餐
             </button>
-            <button @click="logout" class="flex-shrink-0 whitespace-nowrap text-xs text-stone-400 underline hover:text-stone-600 px-2 py-2">登出</button>
+            <button @click="logout" class="flex-shrink-0 whitespace-nowrap text-xs text-stone-400 underline px-2 py-2">登出</button>
         </footer>
     </div>
 
     <div v-if="currentTab === 'menu'" class="fixed inset-0 bg-stone-50 z-50 flex flex-col">
         <header class="bg-stone-800 text-white p-4 flex justify-between items-center shadow-md flex-shrink-0">
             <h2 class="text-lg font-bold">前台管理設定</h2>
-            <button @click="currentTab='pending'" class="text-stone-300 font-bold hover:text-white">✕ 關閉</button>
+            <button @click="currentTab='pending'" class="text-stone-300 font-bold">✕ 關閉</button>
         </header>
 
         <div class="flex bg-stone-800 text-stone-400 text-sm font-bold flex-shrink-0 px-2 pt-2 gap-1 overflow-x-auto nav-scrollbar">
-            <button @click="frontTab='brand'" class="whitespace-nowrap flex-1 px-3 py-2.5 rounded-t-xl transition-colors" :class="frontTab==='brand' ? 'bg-stone-50 text-stone-800' : 'bg-stone-700 hover:bg-stone-600'">公告／品牌設定</button>
-            <button @click="frontTab='menu'" class="whitespace-nowrap flex-1 px-3 py-2.5 rounded-t-xl transition-colors" :class="frontTab==='menu' ? 'bg-stone-50 text-stone-800' : 'bg-stone-700 hover:bg-stone-600'">菜單管理</button>
-            <button @click="frontTab='categories'" class="whitespace-nowrap flex-1 px-3 py-2.5 rounded-t-xl transition-colors" :class="frontTab==='categories' ? 'bg-stone-50 text-stone-800' : 'bg-stone-700 hover:bg-stone-600'">其他設定</button>
+            <button @click="frontTab='brand'" class="whitespace-nowrap flex-1 px-3 py-2.5 rounded-t-xl transition-colors" :class="frontTab==='brand' ? 'bg-stone-50 text-stone-800' : 'bg-stone-700'">公告／品牌設定</button>
+            <button @click="frontTab='menu'" class="whitespace-nowrap flex-1 px-3 py-2.5 rounded-t-xl transition-colors" :class="frontTab==='menu' ? 'bg-stone-50 text-stone-800' : 'bg-stone-700'">菜單管理</button>
+            <button @click="frontTab='categories'" class="whitespace-nowrap flex-1 px-3 py-2.5 rounded-t-xl transition-colors" :class="frontTab==='categories' ? 'bg-stone-50 text-stone-800' : 'bg-stone-700'">其他設定</button>
         </div>
         
         <div class="flex-1 overflow-y-auto p-4 pb-24 bg-stone-50">
@@ -623,7 +628,7 @@
                                 <label class="block text-xs font-bold text-stone-500 mb-1">公告欄文字</label>
                                 <textarea v-model="marqueeSettings.text" rows="3" placeholder="輸入要顯示給客人看的文字... (留空則不顯示)" class="w-full bg-stone-50 border border-stone-200 rounded-lg p-3 text-sm outline-none focus:border-primary resize-none"></textarea>
                             </div>
-                            <label class="flex items-center justify-between p-3 bg-stone-50 rounded-lg border border-stone-100 cursor-pointer hover:bg-stone-100 transition-colors">
+                            <label class="flex items-center justify-between p-3 bg-stone-50 rounded-lg border border-stone-100 cursor-pointer transition-colors">
                                 <div>
                                     <p class="text-sm font-bold text-stone-700">顯示製作中訂單數</p>
                                     <p class="text-[10px] text-stone-400">顯示已付款、正在製作的訂單數</p>
@@ -709,7 +714,7 @@
 <div v-show="frontTab === 'menu'" class="space-y-4 animate-[fadeIn_0.2s_ease-out]">
     
 <div class="bg-yellow-50 border border-yellow-200 rounded-xl mb-4 shadow-sm overflow-hidden">
-        <header @click="isMenuNoticeOpen = !isMenuNoticeOpen" class="p-3 flex justify-between items-center cursor-pointer hover:bg-yellow-100/50 transition-colors">
+        <header @click="isMenuNoticeOpen = !isMenuNoticeOpen" class="p-3 flex justify-between items-center cursor-pointer transition-colors">
             <div class="flex items-center gap-2 text-yellow-800">
                 <span class="material-icons-round text-yellow-500 text-base">warning</span>
                 <span class="font-bold text-xs">公版選項使用防呆提醒</span>
@@ -745,9 +750,9 @@
             <div class="flex justify-between items-center border-b border-stone-100 pb-2">
                 <div class="flex items-center gap-2">
                     <div v-if="selectedMenuCategory !== 'all'" class="flex items-center bg-stone-50 border border-stone-200 rounded-lg shadow-sm">
-                        <button @click="moveMenuUpFiltered(item)" class="px-2 py-1 text-stone-400 hover:text-stone-700 hover:bg-stone-200 active:bg-stone-300 transition-colors"><span class="material-icons-round text-[16px]">arrow_upward</span></button>
+                        <button @click="moveMenuUpFiltered(item)" class="px-2 py-1 text-stone-400 active:bg-stone-300 transition-colors"><span class="material-icons-round text-[16px]">arrow_upward</span></button>
                         <div class="w-px h-4 bg-stone-200"></div>
-                        <button @click="moveMenuDownFiltered(item)" class="px-2 py-1 text-stone-400 hover:text-stone-700 hover:bg-stone-200 active:bg-stone-300 transition-colors"><span class="material-icons-round text-[16px]">arrow_downward</span></button>
+                        <button @click="moveMenuDownFiltered(item)" class="px-2 py-1 text-stone-400 active:bg-stone-300 transition-colors"><span class="material-icons-round text-[16px]">arrow_downward</span></button>
                     </div>
                     
                     <select v-if="!isMenuCompactMode" v-model="item.category" class="w-28 bg-stone-50 border border-stone-200 rounded-lg px-2 py-1.5 text-xs font-bold text-stone-600 outline-none focus:border-primary shadow-sm">
@@ -774,7 +779,7 @@
     </div>
     
     <div class="w-px h-4 bg-stone-200"></div>
-    <button @click="removeMenuItem(item)" class="text-stone-300 hover:text-red-500 active:scale-90 transition-transform"><span class="material-icons-round text-lg">delete_outline</span></button>
+    <button @click="removeMenuItem(item)" class="text-stone-300 active:scale-90 transition-transform"><span class="material-icons-round text-lg">delete_outline</span></button>
 </div>
             </div>
             
@@ -813,7 +818,7 @@
                                 <input type="checkbox" :value="sg.id" v-model="item.appliedSharedGroups" class="accent-primary w-3.5 h-3.5">
                                 <span class="font-bold" :class="item.appliedSharedGroups.includes(sg.id) ? 'text-primary' : 'text-stone-600'">{{ sg.name || '未命名' }} <span class="text-[9px] font-normal text-stone-400">({{ sg.type === 'single' ? '單選' : '複選' }})</span></span>
                             </label>
-                            <button @click="importSharedGroup(item, sg)" class="text-[10px] bg-white border border-stone-200 text-stone-500 px-2 py-1 rounded shadow-sm hover:bg-stone-100 transition-colors flex items-center gap-1 active:scale-95">
+                            <button @click="importSharedGroup(item, sg)" class="text-[10px] bg-white border border-stone-200 text-stone-500 px-2 py-1 rounded shadow-sm transition-colors flex items-center gap-1 active:scale-95">
                                 <span class="material-icons-round text-[10px]">file_download</span> 匯入專屬
                             </button>
                         </div>
@@ -822,11 +827,11 @@
 
                     <div class="flex justify-between items-center mb-2 pt-2 border-t border-stone-100 border-dashed">
                         <span class="text-[10px] font-bold text-stone-400">自訂專屬群組 (獨立修改)</span>
-                        <button @click="addOptionGroup(item)" class="text-[10px] bg-stone-100 text-stone-600 font-bold px-2 py-1 rounded-lg hover:bg-stone-200 transition-colors">+ 新增專屬群組</button>
+                        <button @click="addOptionGroup(item)" class="text-[10px] bg-stone-100 text-stone-600 font-bold px-2 py-1 rounded-lg transition-colors">+ 新增專屬群組</button>
                     </div>
                     
                     <div v-for="(group, gIdx) in item.optionGroups" :key="gIdx" class="mt-2 p-2 border border-stone-200 rounded-xl bg-stone-50 relative">
-                        <button @click="removeOptionGroup(item, gIdx)" class="absolute top-2 right-2 text-stone-300 hover:text-red-400"><span class="material-icons-round text-sm">delete</span></button>
+                        <button @click="removeOptionGroup(item, gIdx)" class="absolute top-2 right-2 text-stone-300"><span class="material-icons-round text-sm">delete</span></button>
                         <div class="flex gap-2 items-center mb-2 pr-5">
                             <input type="text" v-model="group.name" placeholder="群組名稱 (例:份量)" class="w-full text-xs font-bold p-1.5 rounded-lg border border-stone-200 outline-none focus:border-primary">
                             <select v-model="group.type" class="text-xs p-1.5 rounded-lg border border-stone-200 font-bold text-stone-600 outline-none">
@@ -837,15 +842,15 @@
                             <input v-model="opt.name" placeholder="選項名稱" class="flex-1 text-xs p-1.5 rounded-lg border border-stone-200 outline-none">
                             <span class="text-xs text-stone-400">+$</span>
                             <input type="number" v-model="opt.price" placeholder="0" class="w-12 text-xs p-1.5 rounded-lg border border-stone-200 text-center outline-none">
-                            <button @click="removeOption(group, oIdx)" class="text-stone-300 hover:text-red-400 p-1"><span class="material-icons-round text-sm">close</span></button>
+                            <button @click="removeOption(group, oIdx)" class="text-stone-300 p-1"><span class="material-icons-round text-sm">close</span></button>
                         </div>
-                        <button @click="addOption(group)" class="text-[10px] bg-white border border-stone-200 text-stone-500 font-bold px-2 py-1.5 rounded-lg w-full mt-1 hover:bg-stone-100 transition-colors">+ 新增選項</button>
+                        <button @click="addOption(group)" class="text-[10px] bg-white border border-stone-200 text-stone-500 font-bold px-2 py-1.5 rounded-lg w-full mt-1 transition-colors">+ 新增選項</button>
                     </div>
                 </div>
             </div>
         </article>
  
-        <button @click="addMenuItem" class="w-full py-3 border-2 border-dashed border-stone-300 text-stone-500 rounded-xl font-bold hover:bg-stone-100 flex items-center justify-center gap-1"><span class="material-icons-round">add</span> 新增品項</button>
+        <button @click="addMenuItem" class="w-full py-3 border-2 border-dashed border-stone-300 text-stone-500 rounded-xl font-bold flex items-center justify-center gap-1"><span class="material-icons-round">add</span> 新增品項</button>
     </section>
        
 
@@ -859,7 +864,7 @@
     </section>
 
     <section class="bg-white rounded-xl shadow-sm border border-stone-200 overflow-hidden">
-        <header @click="activeCategoryTab = activeCategoryTab === 'categories' ? '' : 'categories'" class="p-4 bg-stone-50 flex justify-between items-center cursor-pointer hover:bg-stone-100 transition-colors">
+        <header @click="activeCategoryTab = activeCategoryTab === 'categories' ? '' : 'categories'" class="p-4 bg-stone-50 flex justify-between items-center cursor-pointer transition-colors">
             <h3 class="font-bold text-stone-800 flex items-center gap-2">
                 <span class="material-icons-round text-stone-500">label</span> 菜單分類
             </h3>
@@ -877,10 +882,10 @@
                 <div v-for="(cat, idx) in menuCategories" :key="idx" class="flex justify-between items-center bg-white border border-stone-200 p-2.5 rounded-xl shadow-sm">
                     <span class="font-bold text-stone-700 pl-2 text-sm">{{ cat }}</span>
                     <div class="flex items-center gap-1 border-l border-stone-100 pl-2">
-                        <button @click="moveCategoryUp(idx)" :disabled="idx === 0" class="p-2 text-stone-400 hover:text-stone-600 disabled:opacity-20 active:scale-90"><span class="material-icons-round text-lg">arrow_upward</span></button>
-                        <button @click="moveCategoryDown(idx)" :disabled="idx === menuCategories.length - 1" class="p-2 text-stone-400 hover:text-stone-600 disabled:opacity-20 active:scale-90"><span class="material-icons-round text-lg">arrow_downward</span></button>
+                        <button @click="moveCategoryUp(idx)" :disabled="idx === 0" class="p-2 text-stone-400 disabled:opacity-20 active:scale-90"><span class="material-icons-round text-lg">arrow_upward</span></button>
+                        <button @click="moveCategoryDown(idx)" :disabled="idx === menuCategories.length - 1" class="p-2 text-stone-400 disabled:opacity-20 active:scale-90"><span class="material-icons-round text-lg">arrow_downward</span></button>
                         <div class="w-px h-5 bg-stone-200 mx-1"></div>
-                        <button @click="removeCategory(idx)" class="p-2 text-stone-300 hover:text-red-500 active:scale-90"><span class="material-icons-round text-lg">delete_outline</span></button>
+                        <button @click="removeCategory(idx)" class="p-2 text-stone-300 active:scale-90"><span class="material-icons-round text-lg">delete_outline</span></button>
                     </div>
                 </div>
                 <div v-if="menuCategories.length === 0" class="text-center text-xs text-stone-400 py-4 bg-stone-50 rounded-xl border border-stone-200 border-dashed">目前尚無分類，請於上方新增</div>
@@ -889,7 +894,7 @@
     </section>
 
     <section class="bg-white rounded-xl shadow-sm border border-stone-200 overflow-hidden">
-        <header @click="activeCategoryTab = activeCategoryTab === 'shared' ? '' : 'shared'" class="p-4 bg-stone-50 flex justify-between items-center cursor-pointer hover:bg-stone-100 transition-colors">
+        <header @click="activeCategoryTab = activeCategoryTab === 'shared' ? '' : 'shared'" class="p-4 bg-stone-50 flex justify-between items-center cursor-pointer transition-colors">
             <h3 class="font-bold text-stone-800 flex items-center gap-2">
                 <span class="material-icons-round text-stone-500">style</span> 共用選項庫 (公版配料)
             </h3>
@@ -900,13 +905,13 @@
             <p class="text-[11px] text-stone-400 mb-3">在此建立調味群組，可供菜單一鍵套用或匯入。</p>
             <div class="space-y-3">
                 <article v-for="(sg, sIdx) in sharedOptionGroups" :key="sg.id" class="bg-white rounded-xl border border-stone-200 overflow-hidden">
-                    <header @click="sg.isExpanded = !sg.isExpanded" class="bg-stone-50 p-3 flex justify-between items-center cursor-pointer hover:bg-stone-100 transition-colors border-b border-stone-100">
+                    <header @click="sg.isExpanded = !sg.isExpanded" class="bg-stone-50 p-3 flex justify-between items-center cursor-pointer transition-colors border-b border-stone-100">
                         <div class="flex items-center gap-2">
                             <span class="material-icons-round text-stone-400 transition-transform" :class="sg.isExpanded ? 'rotate-180' : ''">expand_more</span>
                             <span class="font-bold text-stone-700">{{ sg.name || '未命名群組' }}</span>
                             <span class="text-[10px] bg-white border border-stone-200 px-1.5 py-0.5 rounded text-stone-500 font-bold">{{ sg.type === 'single' ? '單選' : '複選' }}</span>
                         </div>
-                        <button @click.stop="removeSharedGroup(sIdx)" class="text-stone-300 hover:text-red-500 p-2"><span class="material-icons-round text-base">delete_outline</span></button>
+                        <button @click.stop="removeSharedGroup(sIdx)" class="text-stone-300 p-2"><span class="material-icons-round text-base">delete_outline</span></button>
                     </header>
                     
                     <div v-show="sg.isExpanded" class="p-3 bg-white space-y-3">
@@ -922,18 +927,18 @@
                                 <input v-model="opt.name" placeholder="選項名稱" class="flex-1 bg-stone-50 border border-stone-200 rounded px-2 py-1.5 text-xs outline-none focus:border-primary">
                                 <span class="text-xs text-stone-400">+$</span>
                                 <input type="number" v-model="opt.price" placeholder="0" class="w-16 bg-stone-50 border border-stone-200 rounded px-2 py-1.5 text-xs text-center outline-none focus:border-primary">
-                                <button @click="removeOption(sg, oIdx)" class="text-stone-300 hover:text-red-400 p-1"><span class="material-icons-round text-sm">close</span></button>
+                                <button @click="removeOption(sg, oIdx)" class="text-stone-300 p-1"><span class="material-icons-round text-sm">close</span></button>
                             </div>
-                            <button @click="addOption(sg)" class="text-xs bg-stone-100 border border-stone-200 text-stone-600 font-bold px-3 py-2 rounded-lg w-full hover:bg-stone-200 transition-colors">+ 新增選項</button>
+                            <button @click="addOption(sg)" class="text-xs bg-stone-100 border border-stone-200 text-stone-600 font-bold px-3 py-2 rounded-lg w-full transition-colors">+ 新增選項</button>
                         </div>
                     </div>
                 </article>
-                <button @click="addSharedGroup" class="w-full py-3 border-2 border-dashed border-stone-300 text-stone-500 rounded-xl font-bold hover:bg-stone-100 flex items-center justify-center gap-1"><span class="material-icons-round">add</span> 新增公版群組</button>
+                <button @click="addSharedGroup" class="w-full py-3 border-2 border-dashed border-stone-300 text-stone-500 rounded-xl font-bold flex items-center justify-center gap-1"><span class="material-icons-round">add</span> 新增公版群組</button>
             </div>
         </div>
     </section>
 <section class="bg-white rounded-xl shadow-sm border border-stone-200 overflow-hidden mt-4">
-        <header @click="activeCategoryTab = activeCategoryTab === 'checkout' ? '' : 'checkout'" class="p-4 bg-stone-50 flex justify-between items-center cursor-pointer hover:bg-stone-100 transition-colors">
+        <header @click="activeCategoryTab = activeCategoryTab === 'checkout' ? '' : 'checkout'" class="p-4 bg-stone-50 flex justify-between items-center cursor-pointer transition-colors">
             <h3 class="font-bold text-stone-800 flex items-center gap-2">
                 <span class="material-icons-round text-stone-500">shopping_bag</span> 結帳附加服務
             </h3>
@@ -943,7 +948,7 @@
         <div v-show="activeCategoryTab === 'checkout'" class="p-4 border-t border-stone-100 space-y-3">
             <p class="text-[11px] text-stone-400">先建立選項群組，再在群組內新增服務。單選群組只能選一項；複選群組可同時選多項。</p>
             <article v-for="(group, gIdx) in checkoutGroups" :key="group.id" class="bg-stone-50 border border-stone-200 rounded-xl p-3 space-y-2">
-                <div class="flex items-center justify-between gap-2"><span class="text-xs font-bold text-stone-500">群組 {{ gIdx + 1 }}</span><button @click="removeCheckoutGroup(gIdx)" class="text-stone-300 hover:text-red-500 p-1" title="刪除群組及其選項"><span class="material-icons-round text-base">delete_outline</span></button></div>
+                <div class="flex items-center justify-between gap-2"><span class="text-xs font-bold text-stone-500">群組 {{ gIdx + 1 }}</span><button @click="removeCheckoutGroup(gIdx)" class="text-stone-300 p-1" title="刪除群組及其選項"><span class="material-icons-round text-base">delete_outline</span></button></div>
                 <div class="flex gap-2">
                     <input type="text" v-model="group.name" class="flex-1 min-w-0 bg-white border border-stone-200 rounded-lg px-2.5 py-2 text-sm font-bold" placeholder="群組名稱（例：餐盒選擇）">
                     <select v-model="group.type" class="w-28 bg-white border border-stone-200 rounded-lg px-2 py-2 text-xs font-bold"><option value="single">單選</option><option value="multiple">可複選</option></select>
@@ -953,12 +958,12 @@
                         <input type="text" v-model="opt.name" class="flex-1 min-w-0 bg-stone-50 border border-stone-200 rounded px-2 py-1.5 text-sm font-bold" placeholder="服務名稱">
                         <span class="text-xs text-stone-400">+$</span><input type="number" inputmode="numeric" v-model.number="opt.price" class="w-16 bg-stone-50 border border-stone-200 rounded px-2 py-1.5 text-sm font-bold text-center" placeholder="0">
                         <button @click="opt.active = !opt.active" class="w-8 h-4 rounded-full flex items-center p-0.5 flex-shrink-0" :class="opt.active ? 'bg-green-500 justify-end' : 'bg-stone-300 justify-start'" :title="opt.active ? '前台顯示中' : '目前隱藏'"><div class="w-3 h-3 bg-white rounded-full"></div></button>
-                        <button @click="removeCheckoutGroupOption(group, oIdx)" class="text-stone-300 hover:text-red-500 p-1"><span class="material-icons-round text-base">close</span></button>
+                        <button @click="removeCheckoutGroupOption(group, oIdx)" class="text-stone-300 p-1"><span class="material-icons-round text-base">close</span></button>
                     </div>
                 </div>
-                <button @click="addCheckoutGroupOption(group)" class="w-full py-2 border border-dashed border-stone-300 text-stone-500 rounded-lg text-xs font-bold hover:bg-white">＋ 新增群組選項</button>
+                <button @click="addCheckoutGroupOption(group)" class="w-full py-2 border border-dashed border-stone-300 text-stone-500 rounded-lg text-xs font-bold">＋ 新增群組選項</button>
             </article>
-            <button @click="addCheckoutGroup" class="w-full py-3 border-2 border-dashed border-stone-300 text-stone-500 rounded-xl text-sm font-bold hover:bg-stone-50 flex items-center justify-center gap-1"><span class="material-icons-round text-base">add</span> 新增結帳服務群組</button>
+            <button @click="addCheckoutGroup" class="w-full py-3 border-2 border-dashed border-stone-300 text-stone-500 rounded-xl text-sm font-bold flex items-center justify-center gap-1"><span class="material-icons-round text-base">add</span> 新增結帳服務群組</button>
         </div>
     </section>
 
@@ -990,7 +995,7 @@
 </section>
 
 <section class="bg-white rounded-xl shadow-sm border border-stone-200 overflow-hidden mt-4">
-    <header @click="activeCategoryTab = activeCategoryTab === 'images' ? '' : 'images'" class="p-4 bg-stone-50 flex justify-between items-center cursor-pointer hover:bg-stone-100 transition-colors">
+    <header @click="activeCategoryTab = activeCategoryTab === 'images' ? '' : 'images'" class="p-4 bg-stone-50 flex justify-between items-center cursor-pointer transition-colors">
         <h3 class="font-bold text-stone-800 flex items-center gap-2"><span class="material-icons-round text-stone-500">photo_library</span> 菜單圖片管理</h3>
         <div class="flex items-center gap-2"><span class="text-[10px] text-stone-400">{{ sharedImageLibrary.length }} 張</span><span class="material-icons-round text-stone-400 transition-transform" :class="activeCategoryTab === 'images' ? 'rotate-180' : ''">expand_more</span></div>
     </header>
@@ -1020,7 +1025,7 @@
 </section>
 
     <section class="bg-stone-50 rounded-xl shadow-sm border border-stone-200 overflow-hidden mt-4">
-        <header @click="activeCategoryTab = activeCategoryTab === 'inactive' ? '' : 'inactive'" class="p-4 bg-stone-100 flex justify-between items-center cursor-pointer hover:bg-stone-200 transition-colors">
+        <header @click="activeCategoryTab = activeCategoryTab === 'inactive' ? '' : 'inactive'" class="p-4 bg-stone-100 flex justify-between items-center cursor-pointer transition-colors">
             <h3 class="font-bold text-stone-600 flex items-center gap-2">
                 <span class="material-icons-round text-stone-400">inventory_2</span> 停售／缺貨商品庫
             </h3>
@@ -1034,7 +1039,7 @@
             <p class="text-[11px] text-stone-400 mb-3">這裡是暫時停售的商品，重新開啟販售就會回到原本的菜單分類中。</p>
             
             <div class="space-y-2">
-                <article v-for="item in inactiveMenuSettings" :key="item.id" class="bg-white p-3 rounded-xl shadow-sm border border-stone-200 flex justify-between items-center opacity-70 hover:opacity-100 transition-opacity">
+                <article v-for="item in inactiveMenuSettings" :key="item.id" class="bg-white p-3 rounded-xl shadow-sm border border-stone-200 flex justify-between items-center opacity-70 transition-opacity">
                     <div class="flex flex-col">
                         <div class="flex items-center gap-2">
                             <span class="text-[10px] bg-stone-100 px-1.5 py-0.5 rounded text-stone-500 font-bold">{{ item.category || '未分類' }}</span>
@@ -1049,7 +1054,7 @@
                             <span class="text-[10px] font-bold text-stone-400">上架</span>
                         </div>
                         <div class="w-px h-4 bg-stone-200 mx-1"></div>
-                        <button @click="removeMenuItem(item)" class="text-stone-300 hover:text-red-500 active:scale-90 transition-transform"><span class="material-icons-round text-lg">delete_outline</span></button>
+                        <button @click="removeMenuItem(item)" class="text-stone-300 active:scale-90 transition-transform"><span class="material-icons-round text-lg">delete_outline</span></button>
                     </div>
                 </article>
                 <div v-if="inactiveMenuSettings.length === 0" class="text-center text-xs text-stone-400 py-4 bg-stone-100 rounded-xl border border-stone-200 border-dashed">目前沒有停售商品</div>
@@ -1093,7 +1098,7 @@
         <section class="bg-white w-full max-w-md rounded-2xl overflow-hidden shadow-2xl flex flex-col max-h-[85vh] animate-[slideUp_0.2s_ease-out]">
             <header class="bg-stone-800 p-4 text-white flex justify-between items-center flex-shrink-0">
                 <h3 class="font-bold text-sm">{{ formattedDateString }} 銷售報表</h3>
-                <button @click="showReport=false" class="text-stone-300 hover:text-white transition-colors">✕</button>
+                <button @click="showReport=false" class="text-stone-300 transition-colors">✕</button>
             </header>
             <div class="flex-1 overflow-y-auto p-4 space-y-5">
                 <div class="flex items-center justify-between gap-3">
@@ -1155,10 +1160,10 @@
                 </section>
                 
                 <div class="pt-4 border-t border-stone-100 space-y-3">
-                    <button @click="exportCombinedReport" class="w-full py-3 bg-stone-100 text-stone-700 rounded-lg font-bold text-xs hover:bg-stone-200 transition-colors flex justify-center items-center gap-1 touch-manipulation">
+                    <button @click="exportCombinedReport" class="w-full py-3 bg-stone-100 text-stone-700 rounded-lg font-bold text-xs transition-colors flex justify-center items-center gap-1 touch-manipulation">
                         <span class="material-icons-round text-sm">download</span> 匯出今日報表 (統整+明細)
                     </button>
-                    <button @click="deleteAllOrdersByDate" class="w-full py-2.5 text-[10px] text-red-400 bg-transparent border border-red-100 rounded-lg font-bold hover:bg-red-50 transition-colors touch-manipulation">
+                    <button @click="deleteAllOrdersByDate" class="w-full py-2.5 text-[10px] text-red-400 bg-transparent border border-red-100 rounded-lg font-bold transition-colors touch-manipulation">
                         ⚠️ 清空此日所有訂單
                     </button>
                 </div>
@@ -1289,7 +1294,7 @@
         <section class="bg-[#FDFBF7] w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl flex flex-col h-[85vh] sm:h-[75vh] shadow-2xl animate-[slideUp_0.3s_ease-out] overflow-hidden">
             <header class="bg-stone-800 p-4 text-white flex justify-between items-center flex-shrink-0">
                 <h2 class="text-lg font-bold flex items-center gap-2"><span class="material-icons-round">search</span> 搜尋訂單</h2>
-                <button @click="showSearchModal=false" class="text-stone-300 hover:text-white transition-colors"><span class="material-icons-round">close</span></button>
+                <button @click="showSearchModal=false" class="text-stone-300 transition-colors"><span class="material-icons-round">close</span></button>
             </header>
             <div class="bg-white p-4 border-b border-stone-200 shadow-sm flex-shrink-0 z-10">
                 <div class="grid grid-cols-2 sm:grid-cols-5 bg-stone-100 rounded-lg p-1 mb-3 gap-1">
@@ -1450,6 +1455,7 @@
         setup() {
  
 const isConnected = ref(true);
+const isDeviceClockWrong = ref(false);
 const showLowStockModal = ref(false);
 const restoreAutoDisabledStockItem = (item) => {
     if (item && Number(item.stock) > 0 && item.stockAutoDisabled === true) {
@@ -1624,10 +1630,13 @@ const moveCategoryDown = (idx) => {
             let isEvaluatingPrepAlerts = false;
             let prepAlertEvaluationQueued = false;
             const currentTime = ref(Date.now());
-            setInterval(() => {
+            // 到製作時間的預定單轉入製作：每 30 秒檢查一次，訂單同步與頁面重新可見時也立刻補查，
+            // 避免後台重開或休眠喚醒後還要等下一個 30 秒週期。後台完全關閉時仍無法轉入，需後端排程。
+            const checkDueScheduledOrders = () => {
                 currentTime.value = Date.now();
                 allOrders.value.filter(order => order && order.isScheduledOrder === true && order.status === 'paid' && Number(order.prepStartAt || (Number(order.estimatedPickupAt) - (Number(scheduledCapacitySettings.value.prepLeadMinutes) || 0) * 60000)) <= currentTime.value).forEach(order => promoteScheduledOrder(order, false));
-            }, 30000);
+            };
+            setInterval(checkDueScheduledOrders, 30000);
             const sharedImageLibrary = ref([]);
             const showImagePicker = ref(false);
             const imagePickerTarget = ref(null);
@@ -1682,7 +1691,9 @@ const moveCategoryDown = (idx) => {
 
             onMounted(() => {
                 onValue(dbRef(db, '.info/connected'), (snap) => { isConnected.value = snap.val() === true; });
+                onValue(dbRef(db, '.info/serverTimeOffset'), (snap) => { isDeviceClockWrong.value = Math.abs(Number(snap.val()) || 0) > 120000; });
                 window.addEventListener('resize', () => { isDesktop.value = window.innerWidth >= 1024; });
+                document.addEventListener('visibilitychange', () => { if (!document.hidden) checkDueScheduledOrders(); });
 
                 const now = new Date();
                 selectedDate.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -1770,6 +1781,7 @@ const moveCategoryDown = (idx) => {
 
                             filterOrdersByDate();
                             updateMarqueeCount();
+                            checkDueScheduledOrders();
                             isOrdersLoaded.value = true;
                         });
                         
@@ -2346,6 +2358,29 @@ const salesReport = computed(() => {
                     });
                 });
 
+                // 取消訂單明細
+                csvContent += `\n${escapeCSV("=== 取消訂單 ===")}\n`;
+                csvContent += `${escapeCSV("時間")},${escapeCSV("訂單編號")},${escapeCSV("付款方式")},${escapeCSV("訂單內容")},${escapeCSV("備註")},${escapeCSV("原訂單金額")}\n`;
+                if (cancelledOrders.value.length === 0) csvContent += `${escapeCSV("（無）")}\n`;
+                cancelledOrders.value.forEach(order => {
+                    const cancelledItemsStr = (order.items || []).filter(Boolean).map(item => `${item.name}${item.options?.length ? `(${item.options.join(',')})` : ''} x${item.qty}`).join(' ； ');
+                    const originalAmount = Number(order.originalTotal ?? order.total) || 0;
+                    csvContent += `${escapeCSV(order.timeString || '')},${escapeCSV("#" + (order.number || ''))},${escapeCSV(order.paymentMethod || '')},${escapeCSV(cancelledItemsStr)},${escapeCSV(order.note || '')},${escapeCSV("$" + originalAmount)}\n`;
+                });
+
+                // 退款紀錄明細（本日訂單的所有退款，含待退款與已退款）
+                csvContent += `\n${escapeCSV("=== 退款紀錄 ===")}\n`;
+                csvContent += `${escapeCSV("訂單編號")},${escapeCSV("退款內容")},${escapeCSV("退款金額")},${escapeCSV("原付款方式")},${escapeCSV("退款方式")},${escapeCSV("狀態")},${escapeCSV("建立時間")},${escapeCSV("完成時間")}\n`;
+                let refundRowCount = 0;
+                refundOrders.value.forEach(order => {
+                    getRefundRecords(order).forEach(record => {
+                        refundRowCount++;
+                        const refundContent = (record.items || []).map(i => `${i.name} ×${i.qty}`).join('、') || record.label || '取消品項';
+                        csvContent += `${escapeCSV("#" + (order.number || ''))},${escapeCSV(refundContent)},${escapeCSV("$" + (Number(record.amount) || 0))},${escapeCSV(getRefundSourceMethod(order, record))},${escapeCSV(record.method || '尚未確認方式')},${escapeCSV(record.status === 'completed' ? '已退款' : '待退款')},${escapeCSV(formatRecordTime(record.createdAt))},${escapeCSV(record.completedAt ? formatRecordTime(record.completedAt) : '')}\n`;
+                    });
+                });
+                if (refundRowCount === 0) csvContent += `${escapeCSV("（無）")}\n`;
+
                 const fileName = `市集銷售總表_${selectedDate.value}.csv`;
                 const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
                 const file = new File([blob], fileName, { type: 'text/csv' });
@@ -2357,9 +2392,9 @@ const salesReport = computed(() => {
                             title: fileName,
                             text: '今日銷售報表，請儲存或分享。'
                         });
-                        return;
+                        return true;
                     } catch (error) {
-                        if (error?.name === 'AbortError') return;
+                        if (error?.name === 'AbortError') return false;
                         console.log('分享失敗，改用瀏覽器直接下載', error);
                     }
                 }
@@ -2375,6 +2410,7 @@ const salesReport = computed(() => {
                     document.body.removeChild(link);
                     URL.revokeObjectURL(url);
                 }, 300);
+                return true;
             };
 
             const posCartCount = computed(() => Object.values(posCart.value).reduce((a, b) => a + (Number(b?.qty) || 0), 0));
@@ -2552,17 +2588,14 @@ const salesReport = computed(() => {
 
                     let finalNumber = suffixStr;
                     if (activeNumbers.includes(suffixStr)) {
-                        let counter = 1;
-                        while (counter <= 9 && activeNumbers.includes(`${suffixStr}${counter}`)) counter++;
-                        if (counter <= 9) finalNumber = `${suffixStr}${counter}`;
-                        else {
-                            let attempts = 0;
-                            do {
-                                finalNumber = String(Math.floor(Math.random() * 90000) + 10000);
-                                attempts++;
-                            } while (activeNumbers.includes(finalNumber) && attempts < 100);
-                            if (activeNumbers.includes(finalNumber)) throw new Error('目前取餐號碼過於密集，請稍後再試。');
+                        // 撞號規則：001 重複 → 0011、0012 … 0019 → 00110 … 00199
+                        let nextNumber = '';
+                        for (let n = 1; n <= 99; n++) {
+                            const candidate = `${suffixStr}${n}`;
+                            if (!activeNumbers.includes(candidate)) { nextNumber = candidate; break; }
                         }
+                        if (!nextNumber) throw new Error('這組末三碼今天已被使用太多次，請改用其他三位數字。');
+                        finalNumber = nextNumber;
                         if (!confirm(`⚠️ 撞號提醒！\n單號將自動微調為「${finalNumber}」，確定結帳嗎？`)) return;
                     }
 
@@ -2940,7 +2973,8 @@ const removeMenuItem = (item) => {
 
             const confirmItemCancellation = async (order) => {
                 const selection = cancelSelection.value[order.key];
-                if (!selection || cancellationLocks.value[order.key]) return;
+                if (cancellationLocks.value[order.key]) { alert('這筆訂單正在處理中，請稍候再試。'); return; }
+                if (!selection) { alert('請先選擇要取消的品項，再按確認取消。'); return; }
                 cancellationLocks.value = { ...cancellationLocks.value, [order.key]: true };
                 let stockRestored = false;
                 let stockItem = null;
@@ -3088,7 +3122,7 @@ const removeMenuItem = (item) => {
                         alert(abortReason);
                         return;
                     }
-                    if (freshOrder.isScheduledOrder === true) {
+                    if (freshOrder.isScheduledOrder === true || freshOrder.scheduledSlotKey) {
                         const latestOrder = result.snapshot?.val();
                         if (latestOrder) {
                             const nextPortions = getOrderPortionCount(latestOrder);
@@ -3211,8 +3245,14 @@ ${itemSummary || '取消品項'}
                     }
                 }
 
+                try {
                 if (order.isAddon && newStatus === 'paid') {
-                    const parent = filteredOrders.value.find(o => o.key === order.parentKey);
+                    let parent = filteredOrders.value.find(o => o.key === order.parentKey);
+                    if (parent) {
+                        // 合併前重新讀取主單最新資料，避免覆蓋其他裝置剛更新的出餐進度
+                        const parentSnap = await get(dbRef(db, `orders/${parent.key}`));
+                        parent = parentSnap.exists() ? { ...parentSnap.val(), key: parent.key } : null;
+                    }
                     if (parent) {
                         const mergedItems = [...(parent.items || [])];
                         order.items.forEach((item, addonItemIndex) => { mergedItems.push({ ...item, name: item.name + ' [加點]', servedQty: 0, addonPaymentKey: order.key, addonItemIndex }); });
@@ -3248,6 +3288,19 @@ ${itemSummary || '取消品項'}
                     [`orders/${order.key}/paymentProcessing`]: newStatus === 'paid' ? false : !!order.paymentProcessing,
                     [`orders/${order.key}/paymentMethod`]: selectedMethod
                 });
+                } catch (statusError) {
+                    console.error('訂單狀態寫入失敗：', statusError);
+                    if (paymentLockAcquired) {
+                        let stockRestored = false;
+                        try { stockRestored = await adjustOrderStock(order, 1); } catch (restoreError) { console.error('退回庫存失敗：', restoreError); }
+                        try { await update(dbRef(db, `orders/${order.key}`), { paymentProcessing: false }); } catch (unlockError) { console.error('解除收款鎖定失敗：', unlockError); }
+                        alert(stockRestored
+                            ? `訂單 #${order.number} 收款未完成（寫入失敗），訂單仍在「待結帳」，庫存已退回。請確認網路後再按一次收款。`
+                            : `訂單 #${order.number} 收款未完成（寫入失敗），且庫存未能自動退回。請確認網路後重新整理，並檢查此訂單商品的庫存數量。`);
+                    } else {
+                        alert(`訂單 #${order.number} 狀態更新失敗，請確認網路後再試一次。`);
+                    }
+                }
             };
 
             const hasStockBeenDeducted = (order) => order.stockDeducted === true || (order.stockDeducted === undefined && ['paid', 'cancel_requested', 'done'].includes(order.status));
@@ -3531,7 +3584,7 @@ const updateScheduledSlotReservation = async (orderKey, slotKey, portions, capac
     return result.committed;
 };
 const syncScheduledSlotReservations = async (orders) => {
-    const activeScheduled = (Array.isArray(orders) ? orders : []).filter(order => order && !order.isAddon && order.isScheduledOrder === true && ['pending', 'paid', 'cancel_requested'].includes(order.status));
+    const activeScheduled = (Array.isArray(orders) ? orders : []).filter(order => order && !order.isAddon && (order.isScheduledOrder === true || (order.scheduledSlotKey && order.pickupTimeLocked === true)) && ['pending', 'paid', 'cancel_requested'].includes(order.status));
     for (const order of activeScheduled) {
         const timestamp = Number(order.estimatedPickupAt) || 0;
         const slotKey = String(order.scheduledSlotKey || getScheduledSlotKey(timestamp) || '');
@@ -3540,7 +3593,7 @@ const syncScheduledSlotReservations = async (orders) => {
         await updateScheduledSlotReservation(order.key, slotKey, portions, 0, true);
         if (!order.scheduledSlotKey || Number(order.scheduledPortions) !== portions || !Number(order.prepStartAt)) {
             await runTransaction(dbRef(db, `orders/${order.key}`), current => {
-                if (!current || current.isScheduledOrder !== true || !['pending', 'paid', 'cancel_requested'].includes(current.status)) return;
+                if (!current || (current.isScheduledOrder !== true && !current.scheduledSlotKey) || !['pending', 'paid', 'cancel_requested'].includes(current.status)) return;
                 current.scheduledSlotKey = slotKey;
                 current.scheduledPortions = portions;
                 if (!Number(current.prepStartAt)) current.prepStartAt = timestamp - Math.max(0, Number(scheduledCapacitySettings.value.prepLeadMinutes) || 0) * 60000;
@@ -3744,10 +3797,12 @@ const changeAddonItemServed = (order, addonKey, addonItemIndex, delta, expectedI
 
 
 
-const deleteHistoryOrder = (order) => { 
+const deleteHistoryOrder = async (order) => { 
     const safeTotal = Number(order.total) || 0;
     if(confirm(`⚠️ 確定刪除已出餐的訂單 #${order.number}？\n\n警告：這將會直接從今日總營業額中扣除 $${safeTotal}，且無法復原！`)) {
-        remove(dbRef(db, `orders/${order.key}`)); 
+        // 已出餐但尚未按「結束」結案的預定單仍佔著時段容量，直接刪單會讓容量外洩，先釋放再刪。
+        if (!await releaseScheduledSlotReservation(order)) { alert('預定時段容量釋放失敗，暫不刪除訂單。'); return; }
+        await remove(dbRef(db, `orders/${order.key}`)); 
     }
 };
 
@@ -3764,7 +3819,8 @@ const openPendingItemSelector = (order, itemIndex) => {
 
 const confirmPendingItemRemoval = async (order) => {
     const selection = cancelSelection.value[order.key];
-    if (!selection || selection.source !== 'pending-main' || cancellationLocks.value[order.key]) return;
+    if (cancellationLocks.value[order.key]) { alert('這筆訂單正在處理中，請稍候再試。'); return; }
+    if (!selection || selection.source !== 'pending-main') { alert('請先選擇要移除的品項，再按確認移除。'); return; }
     cancellationLocks.value = { ...cancellationLocks.value, [order.key]: true };
     let stockRestored = false;
     let stockItem = null;
@@ -3808,6 +3864,10 @@ const confirmPendingItemRemoval = async (order) => {
             else items[index].qty = Number(item.qty) - qty;
             current.items = items;
             current.total = Math.max(0, (Number(current.total) || 0) - amount);
+            // 待結帳訂單尚未收款，原始金額應跟著目前總額走，否則結帳彈窗的「原始訂單合計」會顯示舊金額。
+            if (current.baseTotal !== undefined) current.baseTotal = Math.max(0, (Number(current.baseTotal) || 0) - amount);
+            if (current.originalTotal !== undefined) current.originalTotal = Math.max(0, (Number(current.originalTotal) || 0) - amount);
+            if (current.originalBaseTotal !== undefined) current.originalBaseTotal = Math.max(0, (Number(current.originalBaseTotal) || 0) - amount);
             if (items.length === 0 && current.total === 0) {
                 current.status = 'cancelled';
                 current.cancelledAt = Date.now();
@@ -3823,7 +3883,7 @@ const confirmPendingItemRemoval = async (order) => {
             alert('訂單已更新或品項數量不足，請重新整理後再操作。');
             return;
         }
-        if (freshOrder.isScheduledOrder === true) {
+        if (freshOrder.isScheduledOrder === true || freshOrder.scheduledSlotKey) {
             const latestOrder = result.snapshot?.val();
             if (latestOrder) {
                 const nextPortions = getOrderPortionCount(latestOrder);
@@ -3851,9 +3911,14 @@ const deleteAddonPaymentItem = (order, addonKey, itemIndex) => openCancelSelecto
 const toggleItemReady = (order, itemIndex) => changeItemServed(order, itemIndex, 1);
             
             const deleteAllOrdersByDate = async () => { 
-                if (filteredOrders.value.length === 0 || !confirm(`確定清空所有訂單？無法復原！`)) return; 
+                if (filteredOrders.value.length === 0) return;
+                let exported = false;
+                try { exported = await exportCombinedReport(); }
+                catch (exportError) { console.error('清空前匯出報表失敗：', exportError); exported = false; }
+                if (!exported) { alert('報表尚未下載或儲存，為保護營業紀錄，已取消清空。請先完成報表儲存後再清空。'); return; }
+                if (!confirm(`報表已匯出。確定清空 ${formattedDateString.value} 的所有訂單？清空後無法復原！`)) return; 
                 try {
-                    for (const order of filteredOrders.value.filter(item => item.isScheduledOrder === true)) {
+                    for (const order of filteredOrders.value.filter(item => item.isScheduledOrder === true || item.scheduledSlotKey)) {
                         if (!await releaseScheduledSlotReservation(order)) throw new Error(`訂單 #${order.number} 的預定容量未能釋放，已停止清空。`);
                     }
                     const updates = {}; filteredOrders.value.forEach(order => updates[`orders/${order.key}`] = null); 
@@ -3878,7 +3943,7 @@ const toggleItemReady = (order, itemIndex) => changeItemServed(order, itemIndex,
                 selectedDate, isToday, formattedDateString, pendingOrders, processingOrders, scheduledOrders, promoteScheduledOrder, historyOrders, cancelledOrders, refundOrders, markRefundGroupCompleted, getRefundRecords, getPendingRefundAmount, getOrderRefundTotal, getCompletedRefundTotal, openOrderAmountModal, showOrderAmountModal, selectedAmountOrder, getPendingRefundGroups, getRefundSourceMethod, refundMethodSelections, formatRecordTime, canCompleteOrder, areAllItemsReady, cancelSelection, openCancelSelector, adjustCancelQty, confirmItemCancellation, getAddonPayments, getBaseOrderAmount, getAddonOrderAmount, getMainOrderItems, changeItemServed, changeAddonItemServed, getServedItemQty, getRemainingItemQty, deleteAddonPaymentItem,
                 dailyRevenue, cashRevenue, linePayRevenue, completedOrdersCount, lowStockItems, showLowStockModal, restoreAutoDisabledStockItem, toggleMenuItemActive, getOrderItemStock, readyToPickupOrders, reportRefundRecords, salesReport, showReport, updateStatus, exportCombinedReport, cancelRequestedOrders, approveCancellation, rejectCancellation, archiveOrder,
                 shopIsOpen, toggleShopStatus, deleteOrder, deleteHistoryOrder, deleteOrderItem, openPendingItemSelector, confirmPendingItemRemoval, toggleItemReady,
-                deleteAllOrdersByDate, currentTab, frontTab, isDesktop, menuSettings, 
+                deleteAllOrdersByDate, isDeviceClockWrong, currentTab, frontTab, isDesktop, menuSettings, 
                 brandSettings, waitSettings, savedWaitMinutes, waitApplyScope, saveWaitSettings, waitSettingsSaveState, scheduledCapacitySettings, showBatchPickupModal, showScheduledOrdersModal, showScheduledSettingsModal, batchPickupMode, batchPickupMinutes, batchPickupTime, formatPickupTime, formatPickupTimeInput, scheduledTimeSlotOptions, scheduledTimeSelectOptions, getNextScheduledSlot, saveOrderPickupTime, lockOrderPickupTime, unlockOrderPickupTime, isPickupTimeLate, applyBatchPickupAdjustment,
                 menuCategories, newCategory, addCategory, removeCategory, 
                 sharedOptionGroups, addSharedGroup, removeSharedGroup, importSharedGroup, 
