@@ -156,8 +156,8 @@
                                     <div v-if="!order.isAddon" class="mt-1 flex items-center gap-1.5" @click.stop>
                                         <label class="text-[10px] text-stone-400 flex-shrink-0">取餐</label>
                                         <input type="time" :value="formatPickupTimeInput(order.estimatedPickupAt)" @change="saveOrderPickupTime(order, $event.target.value)" class="min-w-0 w-24 bg-stone-50 border border-stone-200 rounded-md px-2 py-1.5 text-[11px]">
-                                        <button v-if="!order.pickupTimeLocked" @click="lockOrderPickupTime(order)" class="px-2 py-1.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold whitespace-nowrap">鎖定</button>
-                                        <button v-else @click="unlockOrderPickupTime(order)" class="px-2 py-1.5 rounded-md bg-stone-100 text-stone-600 text-[10px] font-bold whitespace-nowrap">解除</button>
+                                        <button v-if="!order.pickupTimeLocked" @click="lockOrderPickupTime(order)" class="px-2 py-1.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold whitespace-nowrap">預定時間</button>
+                                        <button v-else @click="unlockOrderPickupTime(order)" class="px-2 py-1.5 rounded-md bg-stone-100 text-stone-600 text-[10px] font-bold whitespace-nowrap">解除預定</button>
                                     </div>
                                 </div>
                                 <button @click.stop="openOrderAmountModal(order)" class="flex-shrink-0 text-xs font-bold text-primary border border-primary/20 bg-primary/5 rounded-lg px-2.5 py-2">明細／金額 ${{ Number(order.originalTotal ?? order.total ?? 0).toLocaleString('zh-TW') }}</button>
@@ -245,8 +245,8 @@
                                         <div v-if="!order.isAddon" class="mt-1 flex items-center gap-1.5" @click.stop>
                                             <label class="text-[10px] text-stone-400 flex-shrink-0">取餐</label>
                                             <input type="time" :value="formatPickupTimeInput(order.estimatedPickupAt)" @change="saveOrderPickupTime(order, $event.target.value)" class="w-24 bg-white border border-red-100 rounded-md px-2 py-1 text-[11px]">
-                                            <button v-if="!order.pickupTimeLocked" @click="lockOrderPickupTime(order)" class="px-2 py-1 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold whitespace-nowrap">鎖定</button>
-                                            <button v-else @click="unlockOrderPickupTime(order)" class="px-2 py-1 rounded-md bg-stone-100 text-stone-600 text-[10px] font-bold whitespace-nowrap">解除</button>
+                                            <button v-if="!order.pickupTimeLocked" @click="lockOrderPickupTime(order)" class="px-2 py-1 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold whitespace-nowrap">預定時間</button>
+                                            <button v-else @click="unlockOrderPickupTime(order)" class="px-2 py-1 rounded-md bg-stone-100 text-stone-600 text-[10px] font-bold whitespace-nowrap">解除預定</button>
                                         </div>
                                     </div>
                                 </div>
@@ -585,7 +585,7 @@
         </header>
 
         <div class="flex bg-stone-800 text-stone-400 text-sm font-bold flex-shrink-0 px-2 pt-2 gap-1 overflow-x-auto nav-scrollbar">
-            <button @click="frontTab='brand'" class="whitespace-nowrap flex-1 px-3 py-2.5 rounded-t-xl transition-colors" :class="frontTab==='brand' ? 'bg-stone-50 text-stone-800' : 'bg-stone-700 hover:bg-stone-600'">品牌設定 / 跑馬燈</button>
+            <button @click="frontTab='brand'" class="whitespace-nowrap flex-1 px-3 py-2.5 rounded-t-xl transition-colors" :class="frontTab==='brand' ? 'bg-stone-50 text-stone-800' : 'bg-stone-700 hover:bg-stone-600'">公告／品牌設定</button>
             <button @click="frontTab='menu'" class="whitespace-nowrap flex-1 px-3 py-2.5 rounded-t-xl transition-colors" :class="frontTab==='menu' ? 'bg-stone-50 text-stone-800' : 'bg-stone-700 hover:bg-stone-600'">菜單管理</button>
             <button @click="frontTab='categories'" class="whitespace-nowrap flex-1 px-3 py-2.5 rounded-t-xl transition-colors" :class="frontTab==='categories' ? 'bg-stone-50 text-stone-800' : 'bg-stone-700 hover:bg-stone-600'">其他設定</button>
         </div>
@@ -597,11 +597,11 @@
 
                     <section class="bg-white p-5 rounded-xl shadow-sm border border-stone-200">
                         <h3 class="font-bold text-stone-800 mb-4 flex items-center gap-2">
-                            <span class="material-icons-round text-primary">campaign</span> 跑馬燈公告設定
+                            <span class="material-icons-round text-primary">campaign</span> 公告設定區
                         </h3>
                         <div class="space-y-4">
                             <div>
-                                <label class="block text-xs font-bold text-stone-500 mb-1">跑馬燈文字</label>
+                                <label class="block text-xs font-bold text-stone-500 mb-1">公告欄文字</label>
                                 <textarea v-model="marqueeSettings.text" rows="3" placeholder="輸入要顯示給客人看的文字... (留空則不顯示)" class="w-full bg-stone-50 border border-stone-200 rounded-lg p-3 text-sm outline-none focus:border-primary resize-none"></textarea>
                             </div>
                             <label class="flex items-center justify-between p-3 bg-stone-50 rounded-lg border border-stone-100 cursor-pointer hover:bg-stone-100 transition-colors">
@@ -616,7 +616,7 @@
 
                     <section class="bg-white p-5 rounded-xl shadow-sm border border-stone-200">
                         <h3 class="font-bold text-stone-800 mb-4 flex items-center gap-2">
-                            <span class="material-icons-round text-primary">info</span> 候餐小提醒設定
+                            <span class="material-icons-round text-primary">info</span> 候餐提醒設定
                         </h3>
                         <div class="space-y-4">
                             <div>
@@ -824,8 +824,16 @@
     <section class="bg-white p-5 rounded-xl shadow-sm border border-stone-200">
         <h3 class="font-bold text-stone-800 mb-4 flex items-center gap-2"><span class="material-icons-round text-primary">schedule</span> 等候資訊設定</h3>
         <div class="space-y-3">
-            <label class="flex items-center justify-between gap-3 p-3 rounded-lg bg-stone-50 border border-stone-100"><div><p class="text-sm font-bold text-stone-700">前台顯示預估等候時間</p><p class="text-[10px] text-stone-400">顯示店家設定的預估分鐘數及個別訂單時間</p></div><input type="checkbox" v-model="waitSettings.showEstimatedWait" class="w-5 h-5 accent-primary"></label>
-            <div><label class="block text-xs font-bold text-stone-500 mb-1">全店預估等候時間（分鐘）</label><input type="number" min="0" max="600" step="1" inputmode="numeric" v-model.number="waitSettings.estimatedWaitMinutes" class="w-full bg-stone-50 border border-stone-200 rounded-lg p-2.5 text-sm font-bold outline-none focus:border-primary"><p class="text-[10px] text-stone-400 mt-1">只影響新訂單及未鎖定的一般訂單；已鎖定預定單保留原時間。</p></div>
+            <label class="flex items-center justify-between gap-3 p-3 rounded-lg bg-stone-50 border border-stone-100"><div><p class="text-sm font-bold text-stone-700">前台顯示預估等候時間</p><p class="text-[10px] text-stone-400">客人會看到目前大約需等待多久及個別訂單時間會一併調整</p></div><input type="checkbox" v-model="waitSettings.showEstimatedWait" class="w-5 h-5 accent-primary"></label>
+            <div>
+                <label class="block text-xs font-bold text-stone-500 mb-1">預估等候時間（分鐘）</label>
+                <div class="flex items-center gap-2">
+                    <button type="button" @click="waitSettings.estimatedWaitMinutes = Math.max(0, Number(waitSettings.estimatedWaitMinutes || 0) - 5)" class="w-12 h-11 rounded-lg border border-stone-200 bg-white text-xl font-bold text-stone-600 active:bg-stone-100">−</button>
+                    <div class="flex-1 text-center rounded-lg bg-stone-50 border border-stone-200 py-2.5 text-base font-bold tabular-nums">{{ Math.max(0, Number(waitSettings.estimatedWaitMinutes || 0)) }} 分鐘</div>
+                    <button type="button" @click="waitSettings.estimatedWaitMinutes = Math.min(600, Number(waitSettings.estimatedWaitMinutes || 0) + 5)" class="w-12 h-11 rounded-lg border border-stone-200 bg-white text-xl font-bold text-stone-600 active:bg-stone-100">＋</button>
+                </div>
+                <p class="text-[10px] text-stone-400 mt-1">每次調整 5 分鐘，範圍 0–600 分鐘；目前僅保留原本同步規則。</p>
+            </div>
         </div>
     </section>
 
@@ -940,7 +948,7 @@
         <span class="material-icons-round text-stone-400" :class="activeCategoryTab === 'prepAlerts' ? 'rotate-180' : ''">expand_more</span>
     </header>
     <div v-show="activeCategoryTab === 'prepAlerts'" class="p-4 border-t border-stone-100 space-y-3">
-        <p class="text-[11px] text-stone-400">依尚未出餐的份數計算。每條規則獨立提醒；低於門檻後再次達標，才會重新提醒。</p>
+        <p class="text-[11px] text-stone-400">如餐點累積太多會導致出餐延遲可由此設定提醒。依尚未出餐的份數計算。每條規則獨立提醒；低於門檻後再次達標，才會重新提醒。</p>
         <article v-for="rule in prepAlertRules" :key="rule.id" class="p-3 rounded-xl border border-stone-200 bg-stone-50 space-y-2">
             <div class="flex items-center justify-between gap-2">
                 <select v-model="rule.type" class="flex-1 min-w-0 bg-white border border-stone-200 rounded-lg px-2 py-2 text-xs font-bold"><option value="single">單一商品</option><option value="group">多個商品合計</option><option value="all">全商品合計</option></select>
@@ -963,16 +971,16 @@
 
 <section class="bg-white rounded-xl shadow-sm border border-stone-200 overflow-hidden mt-4">
     <header @click="activeCategoryTab = activeCategoryTab === 'images' ? '' : 'images'" class="p-4 bg-stone-50 flex justify-between items-center cursor-pointer hover:bg-stone-100 transition-colors">
-        <h3 class="font-bold text-stone-800 flex items-center gap-2"><span class="material-icons-round text-stone-500">photo_library</span> 圖片管理</h3>
+        <h3 class="font-bold text-stone-800 flex items-center gap-2"><span class="material-icons-round text-stone-500">photo_library</span> 菜單圖片管理</h3>
         <div class="flex items-center gap-2"><span class="text-[10px] text-stone-400">{{ sharedImageLibrary.length }} 張</span><span class="material-icons-round text-stone-400 transition-transform" :class="activeCategoryTab === 'images' ? 'rotate-180' : ''">expand_more</span></div>
     </header>
     <div v-show="activeCategoryTab === 'images'" class="p-4 border-t border-stone-100 space-y-3">
         <p class="text-[11px] text-stone-400">共用同一個圖片庫。先將照片上傳至外部圖片空間，再貼上圖片網址加入。</p>
         <div class="space-y-2">
-            <input v-model.trim="newLibraryImage.name" type="text" placeholder="圖片名稱（例：經典豬肉油飯）" class="w-full bg-stone-50 border border-stone-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-primary">
+            <input v-model.trim="newLibraryImage.name" type="text" placeholder="圖片名稱（可留白）" class="w-full bg-stone-50 border border-stone-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-primary">
             <input v-model.trim="newLibraryImage.url" type="url" placeholder="貼上圖片網址 https://..." class="w-full bg-stone-50 border border-stone-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-primary">
             <div class="flex gap-2">
-                <input v-model.trim="newLibraryImage.category" type="text" placeholder="分類（例：主食）" class="flex-1 min-w-0 bg-stone-50 border border-stone-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-primary">
+                <input v-model.trim="newLibraryImage.category" type="text" placeholder="分類（可留白）" class="flex-1 min-w-0 bg-stone-50 border border-stone-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-primary">
                 <button @click="addLibraryImage" class="px-4 rounded-lg bg-stone-800 text-white text-sm font-bold active:scale-95">加入圖片庫</button>
             </div>
             <p v-if="imageLibraryMessage" class="text-[10px] text-red-500">{{ imageLibraryMessage }}</p>
@@ -994,7 +1002,7 @@
     <section class="bg-stone-50 rounded-xl shadow-sm border border-stone-200 overflow-hidden mt-4">
         <header @click="activeCategoryTab = activeCategoryTab === 'inactive' ? '' : 'inactive'" class="p-4 bg-stone-100 flex justify-between items-center cursor-pointer hover:bg-stone-200 transition-colors">
             <h3 class="font-bold text-stone-600 flex items-center gap-2">
-                <span class="material-icons-round text-stone-400">inventory_2</span> 停售商品庫
+                <span class="material-icons-round text-stone-400">inventory_2</span> 停售／缺貨商品庫
             </h3>
             <div class="flex items-center gap-2">
                 <span class="bg-stone-300 text-stone-600 text-[10px] px-2 py-0.5 rounded-full font-bold">{{ inactiveMenuSettings.length }}</span>
@@ -1173,7 +1181,14 @@
             <header class="p-4 bg-stone-800 text-white flex items-center justify-between"><div><h3 class="font-bold">批次調整預計取餐時間</h3><p class="text-xs text-stone-300 mt-1">只調整未鎖定的一般訂單</p></div><button @click="showBatchPickupModal=false" class="w-9 h-9 rounded-md bg-white/10"><span class="material-icons-round">close</span></button></header>
             <div class="p-4 space-y-3">
                 <div class="grid grid-cols-2 gap-2"><button @click="batchPickupMode='shift'" class="py-2 rounded-lg border text-sm font-bold" :class="batchPickupMode==='shift' ? 'bg-primary text-white border-primary' : 'bg-stone-50 text-stone-600 border-stone-200'">提前／延後分鐘數</button><button @click="batchPickupMode='set'" class="py-2 rounded-lg border text-sm font-bold" :class="batchPickupMode==='set' ? 'bg-primary text-white border-primary' : 'bg-stone-50 text-stone-600 border-stone-200'">統一設定時間</button></div>
-                <div v-if="batchPickupMode==='shift'"><label class="block text-xs text-stone-500 font-bold mb-1">分鐘數（正數延後、負數提前）</label><input type="number" inputmode="numeric" v-model.number="batchPickupMinutes" class="w-full border border-stone-200 bg-stone-50 rounded-lg p-3 text-sm"></div>
+                <div v-if="batchPickupMode==='shift'">
+                    <label class="block text-xs text-stone-500 font-bold mb-1">分鐘數（正數延後時間、負數提前時間）</label>
+                    <div class="flex items-center gap-2">
+                        <button type="button" @click="batchPickupMinutes = Number(batchPickupMinutes || 0) - 5" class="w-12 h-11 rounded-lg border border-stone-200 bg-white text-xl font-bold text-stone-600 active:bg-stone-100">−</button>
+                        <div class="flex-1 text-center rounded-lg bg-stone-50 border border-stone-200 py-2.5 text-base font-bold tabular-nums">{{ Number(batchPickupMinutes || 0) }} 分鐘</div>
+                        <button type="button" @click="batchPickupMinutes = Number(batchPickupMinutes || 0) + 5" class="w-12 h-11 rounded-lg border border-stone-200 bg-white text-xl font-bold text-stone-600 active:bg-stone-100">＋</button>
+                    </div>
+                </div>
                 <div v-else><label class="block text-xs text-stone-500 font-bold mb-1">統一預計取餐時間</label><input type="time" v-model="batchPickupTime" class="w-full border border-stone-200 bg-stone-50 rounded-lg p-3 text-sm"></div>
                 <p class="text-[10px] text-stone-400">已鎖定的預定單不會被修改；若與其他鎖定時間產生先後衝突，系統會提醒。</p>
                 <div class="flex gap-2"><button @click="showBatchPickupModal=false" class="flex-1 py-2.5 rounded-lg border border-stone-200 text-stone-600 text-sm font-bold">取消</button><button @click="applyBatchPickupAdjustment" class="flex-1 py-2.5 rounded-lg bg-primary text-white text-sm font-bold">套用調整</button></div>
