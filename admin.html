@@ -56,6 +56,8 @@
         .nav-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
         .drawer-enter-active, .drawer-leave-active { transition: transform 0.25s ease; }
         .drawer-enter-from, .drawer-leave-to { transform: translateX(100%); }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
     </style>
 <script>
     const urlParams = new URLSearchParams(window.location.search);
@@ -148,14 +150,14 @@
                         <div>
                             <div class="flex justify-between items-center mb-2">
                                 <span class="font-bold text-xl text-stone-800">#{{ order.number }} <span v-if="order.isAddon" class="text-[10px] bg-orange-100 text-orange-600 px-2 py-1 rounded-full">加點單</span></span>
-                                <div class="flex items-center gap-1"><span v-if="order.isScheduledOrder" class="text-[10px] bg-amber-100 text-amber-800 px-2 py-1 rounded-full font-bold">預定單</span><span v-if="isPickupTimeLate(order)" class="text-[10px] bg-red-100 text-red-700 px-2 py-1 rounded-full font-bold">已到取餐時間</span><span class="text-[10px] bg-amber-100 text-amber-700 px-2 py-1 rounded-full font-bold">待結帳</span></div>
+                                <div class="flex items-center gap-1"><button v-if="order.trackingToken" @click.stop="openOrderTrackingQr(order)" class="p-1.5 rounded-md bg-white border border-stone-200 text-stone-500" title="顯示訂單追蹤 QR Code"><span class="material-icons-round text-sm">qr_code_2</span></button><span v-if="order.isScheduledOrder" class="text-[10px] bg-amber-100 text-amber-800 px-2 py-1 rounded-full font-bold">預定單</span><span v-if="isPickupTimeLate(order)" class="text-[10px] bg-red-100 text-red-700 px-2 py-1 rounded-full font-bold">已到取餐時間</span><span class="text-[10px] bg-amber-100 text-amber-700 px-2 py-1 rounded-full font-bold">待結帳</span></div>
                             </div>
                             <div class="flex justify-between items-center gap-2 border-b border-dashed border-stone-100 pb-2 mb-2">
                                 <div class="min-w-0 flex-1">
                                     <span class="block text-xs text-stone-400">下單 {{ order.timeString }}</span>
                                     <div v-if="!order.isAddon" class="mt-1 flex items-center gap-1.5" @click.stop>
                                         <label class="text-[10px] text-stone-400 flex-shrink-0">取餐</label>
-                                        <input type="time" :value="formatPickupTimeInput(order.estimatedPickupAt)" @change="saveOrderPickupTime(order, $event.target.value)" class="min-w-0 w-24 bg-stone-50 border border-stone-200 rounded-md px-2 py-1.5 text-[11px]">
+                                        <input type="time" :step="order.isScheduledOrder || order.pickupTimeLocked ? 1800 : 60" :value="formatPickupTimeInput(order.estimatedPickupAt)" @change="saveOrderPickupTime(order, $event.target.value)" class="min-w-0 w-24 bg-stone-50 border border-stone-200 rounded-md px-2 py-1.5 text-[11px]">
                                         <button v-if="!order.pickupTimeLocked" @click="lockOrderPickupTime(order)" class="px-2 py-1.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold whitespace-nowrap">預定時間</button>
                                         <button v-else @click="unlockOrderPickupTime(order)" class="px-2 py-1.5 rounded-md bg-stone-100 text-stone-600 text-[10px] font-bold whitespace-nowrap">解除預定</button>
                                     </div>
@@ -198,7 +200,7 @@
                             <div class="mt-2 pt-2 border-t border-dashed border-stone-200">
                                 <div class="flex items-center bg-stone-50 rounded p-1.5 gap-1.5">
                                     <span class="material-icons-round text-stone-400 text-xs">edit_note</span>
-                                    <input type="text" v-model="order.note" @blur="updateOrderNote(order)" placeholder="新增備註..." class="w-full bg-transparent text-xs text-stone-600 outline-none">
+                                    <input type="text" :value="order.note || ''" @change="updateOrderNote(order, $event.target.value)" placeholder="新增備註..." class="w-full bg-transparent text-xs text-stone-600 outline-none">
                                 </div>
                             </div>
                             
@@ -223,6 +225,7 @@
                     <div class="font-bold text-xs flex justify-between items-center px-1">
                         <div class="flex items-center gap-2"><span>製作中</span><span class="bg-red-100 px-2 py-0.5 rounded-full text-[10px]">{{ processingOrders.length }}</span></div>
                         <div class="flex items-center gap-1">
+                            <button @click="showScheduledOrdersModal = true" class="flex items-center gap-1 bg-white border border-amber-200 px-2 py-1 rounded-md text-amber-800 shadow-sm active:scale-95"><span class="material-icons-round text-[14px]">event</span><span class="text-[10px] font-bold">預定單 {{ scheduledOrders.length }}</span></button>
                             <button @click="showBatchPickupModal = true" class="flex items-center gap-1 bg-white border border-stone-200 px-2 py-1 rounded-md text-stone-600 shadow-sm active:scale-95"><span class="material-icons-round text-[14px]">schedule</span><span class="text-[10px] font-bold">批次調整時間</span></button>
                             <button @click="showPrepStats = !showPrepStats" class="flex items-center gap-1 bg-white border border-red-200 px-2 py-1 rounded-md text-primary shadow-sm active:scale-95 transition-all"><span class="material-icons-round text-[14px]">kitchen</span><span class="text-[10px] font-bold">待製作餐點</span></button>
                         </div>
@@ -231,16 +234,6 @@
                 </header>
                 
                 <div class="flex-1 overflow-y-auto p-2 space-y-2">
-                    <section v-if="scheduledOrders.length" class="rounded-xl border border-amber-200 bg-amber-50/60 p-3 space-y-2">
-                        <div class="flex items-center justify-between"><p class="text-xs font-bold text-amber-900">預定單待製作</p><span class="text-[10px] font-bold text-amber-800 bg-amber-100 rounded-full px-2 py-0.5">{{ scheduledOrders.length }} 筆</span></div>
-                        <article v-for="order in scheduledOrders" :key="'scheduled-'+order.key" class="bg-white rounded-lg border border-amber-100 p-3 space-y-2">
-                            <div class="flex justify-between items-center"><b class="text-base text-stone-800">#{{ order.number }}</b><span class="text-xs font-bold text-amber-800">取餐 {{ formatPickupTime(order.estimatedPickupAt) }}</span></div>
-                            <p class="text-[11px] text-stone-500">{{ (order.items || []).map(item => `${item.name} ×${getRemainingItemQty(item)}`).filter(Boolean).join('、') }}</p>
-                            <p class="text-[10px] text-stone-400">預計開始製作：{{ formatPickupTime(order.prepStartAt) }}</p>
-                            <div v-if="order.status === 'cancel_requested'" class="flex gap-2"><button @click="approveCancellation(order)" class="flex-1 min-h-[40px] rounded-lg bg-red-600 text-white text-xs font-bold">確認取消</button><button @click="rejectCancellation(order)" class="flex-1 min-h-[40px] rounded-lg bg-stone-100 border border-stone-200 text-stone-700 text-xs font-bold">駁回申請</button></div>
-                            <button v-else @click="promoteScheduledOrder(order, true)" class="w-full min-h-[40px] rounded-lg bg-amber-600 text-white text-xs font-bold">加入製作排隊</button>
-                        </article>
-                    </section>
                     <article v-for="order in processingOrders" :key="order.key" class="p-2.5 border border-red-100 bg-red-50/20 rounded-lg shadow-sm relative">
                         
                         <button @click.stop.prevent="deleteOrder(order)" class="absolute -top-2 -left-2 bg-red-500 text-white w-8 h-8 rounded-md flex items-center justify-center shadow-lg z-[40] active:scale-90 touch-manipulation">
@@ -254,13 +247,14 @@
                                         <div class="flex items-baseline gap-2"><span class="font-bold text-lg text-stone-800">#{{ order.number }}</span><span class="text-[11px] text-stone-400">下單 {{ order.timeString }}</span></div>
                                         <div v-if="!order.isAddon" class="mt-1 flex items-center gap-1.5" @click.stop>
                                             <label class="text-[10px] text-stone-400 flex-shrink-0">取餐</label>
-                                            <input type="time" :value="formatPickupTimeInput(order.estimatedPickupAt)" @change="saveOrderPickupTime(order, $event.target.value)" class="w-24 bg-white border border-red-100 rounded-md px-2 py-1 text-[11px]">
+                                            <input type="time" :step="order.isScheduledOrder || order.pickupTimeLocked ? 1800 : 60" :value="formatPickupTimeInput(order.estimatedPickupAt)" @change="saveOrderPickupTime(order, $event.target.value)" class="w-24 bg-white border border-red-100 rounded-md px-2 py-1 text-[11px]">
                                             <button v-if="!order.pickupTimeLocked" @click="lockOrderPickupTime(order)" class="px-2 py-1 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold whitespace-nowrap">預定時間</button>
                                             <button v-else @click="unlockOrderPickupTime(order)" class="px-2 py-1 rounded-md bg-stone-100 text-stone-600 text-[10px] font-bold whitespace-nowrap">解除預定</button>
                                         </div>
                                     </div>
                                 </div>
                                 <div class="flex items-center gap-1.5 flex-shrink-0">
+                                    <button v-if="order.trackingToken" @click.stop="openOrderTrackingQr(order)" class="p-1.5 rounded-md bg-white border border-red-100 text-primary" title="顯示訂單追蹤 QR Code"><span class="material-icons-round text-sm">qr_code_2</span></button>
                                     <span class="text-[10px] px-2 py-1 rounded-full font-bold" :class="order.paymentMethod === 'LINE Pay' ? 'bg-emerald-50 text-emerald-700' : 'bg-stone-100 text-stone-600'">{{ order.paymentMethod || '現金' }}</span>
                                     <span v-if="order.scheduledWasPromoted" class="text-[10px] px-2 py-1 rounded-full font-bold bg-amber-100 text-amber-800">預定單轉入製作</span>
                                     <span v-if="order.status === 'cancel_requested'" class="text-[10px] px-2 py-1 rounded-full font-bold bg-amber-100 text-amber-800">取消申請中</span>
@@ -360,7 +354,7 @@
                             <div class="mt-1.5 pt-1.5 border-t border-dashed border-red-100" @click.stop>
                                 <div class="flex items-center bg-white/80 rounded p-1.5 gap-1.5">
                                     <span class="material-icons-round text-primary opacity-50 text-xs">edit_note</span>
-                                    <input type="text" v-model="order.note" @blur="updateOrderNote(order)" placeholder="新增備註..." class="w-full bg-transparent text-xs text-stone-700 outline-none font-medium">
+                                    <input type="text" :value="order.note || ''" @change="updateOrderNote(order, $event.target.value)" placeholder="新增備註..." class="w-full bg-transparent text-xs text-stone-700 outline-none font-medium">
                                 </div>
                             </div>
                             <div class="mt-2 pt-2 border-t border-red-100 flex gap-2" @click.stop>
@@ -662,7 +656,7 @@
                             <div>
                                 <label class="block text-xs font-bold text-stone-500 mb-1">店鋪名稱</label>
                                 <input type="text" v-model="brandSettings.name" maxlength="20" placeholder="輸入店鋪名稱..." class="w-full bg-stone-50 border border-stone-200 rounded-lg p-2.5 text-sm outline-none focus:border-primary">
-                                <p class="text-[10px] text-stone-400 mt-1">儲存時會同步更新後台分店名稱，不需要再另外修改。</p>
+                                <p class="text-[10px] text-stone-400 mt-1">儲存時會同步更新店鋪名稱，不需要再另外修改。</p>
                             </div>
                             <div>
                                 <label class="block text-xs font-bold text-stone-500 mb-2">商店主色系</label>
@@ -846,13 +840,9 @@
 
 <div v-show="frontTab === 'categories'" class="space-y-4 animate-[fadeIn_0.2s_ease-out]">
 
-    <section class="bg-white p-5 rounded-xl shadow-sm border border-stone-200">
-        <h3 class="font-bold text-stone-800 mb-2 flex items-center gap-2"><span class="material-icons-round text-primary">event_available</span> 預定單接單與產能管理</h3>
-        <p class="text-[10px] text-stone-400 mb-3">以餐點份數計算，每 30 分鐘為一個預定時段。設為 0 代表不限制；啟用後會以 Firebase 交易控管多人同時預約。</p>
-        <label class="block text-xs font-bold text-stone-500 mb-1">每個 30 分鐘時段可接單份數上限</label>
-        <input type="number" min="0" max="9999" step="1" inputmode="numeric" v-model.number="scheduledCapacitySettings.portionsPerSlot" class="w-full bg-stone-50 border border-stone-200 rounded-lg p-2.5 text-sm font-bold outline-none focus:border-primary">
-        <label class="block text-xs font-bold text-stone-500 mb-1 mt-3">預定單提前進入製作的時間（分鐘）</label>
-        <input type="number" min="0" max="240" step="5" inputmode="numeric" v-model.number="scheduledCapacitySettings.prepLeadMinutes" class="w-full bg-stone-50 border border-stone-200 rounded-lg p-2.5 text-sm font-bold outline-none focus:border-primary">
+    <section class="bg-white p-3 rounded-xl shadow-sm border border-stone-200 flex items-center justify-between gap-3">
+        <div class="min-w-0"><h3 class="font-bold text-stone-800 text-sm flex items-center gap-2"><span class="material-icons-round text-primary">event_available</span> 預定單接單與產能管理</h3><p class="text-[10px] text-stone-400 mt-1">設定每 30 分鐘可接單份數與提前製作時間。</p></div>
+        <button @click="showScheduledSettingsModal = true" class="flex-shrink-0 px-3 py-2 rounded-lg bg-primary text-white text-xs font-bold">設定</button>
     </section>
 
     <section class="bg-white rounded-xl shadow-sm border border-stone-200 overflow-hidden">
@@ -1193,6 +1183,36 @@
         </section>
     </div>
 
+    <div v-if="showScheduledOrdersModal" class="fixed inset-0 bg-black/60 z-[97] flex items-end sm:items-center justify-center p-3" @click.self="showScheduledOrdersModal=false">
+        <section class="w-full max-w-lg max-h-[85vh] bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+            <header class="p-4 bg-amber-700 text-white flex items-center justify-between"><div><h3 class="font-bold">預定單待製作</h3><p class="text-xs text-amber-100 mt-1">{{ scheduledOrders.length }} 筆預定訂單</p></div><button @click="showScheduledOrdersModal=false" class="w-9 h-9 rounded-md bg-white/10"><span class="material-icons-round">close</span></button></header>
+            <div class="p-3 overflow-y-auto space-y-2">
+                <div v-if="!scheduledOrders.length" class="text-center py-10 text-sm text-stone-400">目前沒有待製作的預定單</div>
+                <article v-for="order in scheduledOrders" :key="'scheduled-modal-'+order.key" class="bg-amber-50/60 rounded-xl border border-amber-100 p-3 space-y-2">
+                    <div class="flex justify-between items-center"><b class="text-base text-stone-800">#{{ order.number }}</b><span class="text-xs font-bold text-amber-800">取餐 {{ formatPickupTime(order.estimatedPickupAt) }}</span></div>
+                    <p class="text-[11px] text-stone-600">{{ (order.items || []).map(item => `${item.name} ×${getRemainingItemQty(item)}`).filter(Boolean).join('、') }}</p>
+                    <p class="text-[10px] text-stone-400">預計開始製作：{{ formatPickupTime(order.prepStartAt) }}</p>
+                    <div v-if="order.status === 'cancel_requested'" class="flex gap-2"><button @click="approveCancellation(order)" class="flex-1 min-h-[40px] rounded-lg bg-red-600 text-white text-xs font-bold">確認取消</button><button @click="rejectCancellation(order)" class="flex-1 min-h-[40px] rounded-lg bg-stone-100 border border-stone-200 text-stone-700 text-xs font-bold">駁回申請</button></div>
+                    <button v-else @click="promoteScheduledOrder(order, true); showScheduledOrdersModal=false" class="w-full min-h-[40px] rounded-lg bg-amber-700 text-white text-xs font-bold">加入製作排隊</button>
+                </article>
+            </div>
+        </section>
+    </div>
+
+    <div v-if="showScheduledSettingsModal" class="fixed inset-0 bg-black/60 z-[97] flex items-end sm:items-center justify-center p-3" @click.self="showScheduledSettingsModal=false">
+        <section class="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden">
+            <header class="p-4 bg-stone-800 text-white flex items-center justify-between"><div><h3 class="font-bold">預定單接單與產能管理</h3><p class="text-xs text-stone-300 mt-1">以餐點份數計算，每 30 分鐘為一個預定時段</p></div><button @click="showScheduledSettingsModal=false" class="w-9 h-9 rounded-md bg-white/10"><span class="material-icons-round">close</span></button></header>
+            <div class="p-4">
+                <p class="text-[10px] text-stone-400 mb-3">設為 0 代表不限制；啟用後會以 Firebase 交易控管多人同時預約。</p>
+                <label class="block text-xs font-bold text-stone-500 mb-1">每個 30 分鐘時段可接單份數上限</label>
+                <input type="number" min="0" max="9999" step="1" inputmode="numeric" v-model.number="scheduledCapacitySettings.portionsPerSlot" class="w-full bg-stone-50 border border-stone-200 rounded-lg p-2.5 text-sm font-bold outline-none focus:border-primary">
+                <label class="block text-xs font-bold text-stone-500 mb-1 mt-3">預定單提前進入製作的時間（分鐘）</label>
+                <input type="number" min="0" max="240" step="5" inputmode="numeric" v-model.number="scheduledCapacitySettings.prepLeadMinutes" class="w-full bg-stone-50 border border-stone-200 rounded-lg p-2.5 text-sm font-bold outline-none focus:border-primary">
+                <button @click="showScheduledSettingsModal=false" class="w-full mt-4 py-2.5 rounded-lg bg-primary text-white text-sm font-bold">完成</button>
+            </div>
+        </section>
+    </div>
+
     <div v-if="showBatchPickupModal" class="fixed inset-0 bg-black/60 z-[96] flex items-end sm:items-center justify-center p-3" @click.self="showBatchPickupModal=false">
         <section class="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden">
             <header class="p-4 bg-stone-800 text-white flex items-center justify-between"><div><h3 class="font-bold">批次調整預計取餐時間</h3><p class="text-xs text-stone-300 mt-1">只調整未鎖定的一般訂單</p></div><button @click="showBatchPickupModal=false" class="w-9 h-9 rounded-md bg-white/10"><span class="material-icons-round">close</span></button></header>
@@ -1320,6 +1340,20 @@
     </section>
 </div>
 
+<div v-if="showPosTrackingQr" class="fixed inset-0 z-[120] bg-black/60 flex items-center justify-center p-5" @click.self="showPosTrackingQr=false">
+    <section class="w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-2xl">
+        <div class="flex items-center justify-between mb-3">
+            <h3 class="text-lg font-bold text-stone-800">訂單追蹤 QR Code</h3>
+            <button @click="showPosTrackingQr=false" class="p-2 text-stone-400"><span class="material-icons-round">close</span></button>
+        </div>
+        <p class="text-4xl font-bold text-primary mb-3">#{{ posTrackingNumber }}</p>
+        <img v-if="posTrackingQrDataUrl" :src="posTrackingQrDataUrl" alt="訂單追蹤 QR Code" class="w-56 h-56 mx-auto p-2 bg-white border border-stone-100 rounded-xl">
+        <p v-else class="py-10 text-sm text-stone-400">QR Code 產生中…</p>
+        <p class="text-xs text-stone-500 mt-3">請讓顧客掃描此碼查看訂單進度。這不是 LINE Pay 付款 QR Code。</p>
+        <button @click="showPosTrackingQr=false" class="w-full mt-5 py-3 rounded-xl bg-primary text-white font-bold">完成</button>
+    </section>
+</div>
+
 </div>
 
 <script type="module">
@@ -1334,6 +1368,7 @@
     
 
     import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+    import QRCode from "https://cdn.jsdelivr.net/npm/qrcode@1.5.4/+esm";
 
     if (!createApp || !ref || !computed || !onMounted || !watch) {
         throw new Error('Vue 3 載入失敗：請確認網路可連線至 unpkg.com。');
@@ -1392,6 +1427,11 @@
     const dbRef = (database, path) => path ? rawDbRef(database, path) : rawDbRef(database);
 
     const auth = getAuth(app);
+    const createTrackingToken = () => {
+        const bytes = new Uint8Array(32);
+        window.crypto.getRandomValues(bytes);
+        return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    };
 
     createApp({
         setup() {
@@ -1544,6 +1584,8 @@ const moveCategoryDown = (idx) => {
             const waitApplyScope = ref('future');
             const scheduledCapacitySettings = ref({ portionsPerSlot: 0, prepLeadMinutes: 15 });
             const showBatchPickupModal = ref(false);
+            const showScheduledOrdersModal = ref(false);
+            const showScheduledSettingsModal = ref(false);
             const batchPickupMode = ref('shift');
             const batchPickupMinutes = ref(5);
             const batchPickupTime = ref('');
@@ -1595,6 +1637,9 @@ const moveCategoryDown = (idx) => {
             const searchStatus = ref('all'); 
 
             const posCart = ref({});
+            const showPosTrackingQr = ref(false);
+            const posTrackingQrDataUrl = ref('');
+            const posTrackingNumber = ref('');
             const posPhoneSuffix = ref('');
             const posNote = ref('');
             const posPaymentMethod = ref('現金');
@@ -1615,19 +1660,25 @@ const moveCategoryDown = (idx) => {
                 onAuthStateChanged(auth, async (user) => {
                     if (user) {
                         isLoggedIn.value = true;
-                        let previousPickupLookup = {};
+                        let previousPublicQueue = {};
+                        let previousPublicTracking = {};
                         try {
-                            const existingPickupLookup = await get(dbRef(db, 'pickupLookup'));
-                            previousPickupLookup = existingPickupLookup.val() || {};
-                        } catch (lookupReadError) {
-                            console.warn('讀取既有取餐查詢資料失敗，將於訂單同步時重新建立：', lookupReadError);
+                            const [queueSnapshot, trackingSnapshot] = await Promise.all([
+                                get(dbRef(db, 'publicQueue')),
+                                get(dbRef(db, 'publicOrderTracking'))
+                            ]);
+                            previousPublicQueue = queueSnapshot.val() || {};
+                            previousPublicTracking = trackingSnapshot.val() || {};
+                        } catch (publicReadError) {
+                            console.warn('讀取公開訂單進度索引失敗，將於訂單同步時重新建立：', publicReadError);
                         }
-                        let pickupLookupSyncQueue = Promise.resolve();
+                        let publicProjectionSyncQueue = Promise.resolve();
                         onValue(dbRef(db, 'orders'), (snapshot) => {
                             const data = snapshot.val() || {};
                             allOrders.value = [];
-                            const nextPickupLookup = {};
-                            const lookupUpdates = {};
+                            const nextPublicQueue = {};
+                            const nextPublicTracking = {};
+                            const projectionUpdates = {};
 
                             Object.keys(data).forEach(key => {
                                 const order = data[key];
@@ -1635,42 +1686,55 @@ const moveCategoryDown = (idx) => {
                                 allOrders.value.push({ ...order, key });
                                 if (order.isAddon || ['archived', 'cancelled'].includes(order.status)) return;
 
-                                const lookupRecord = {
+                                const queueRecord = {
                                     number: String(order.number ?? ''),
                                     status: order.status || 'pending',
                                     dateString: order.dateString || '',
-                                    createdAt: typeof order.createdAt === 'number' ? order.createdAt : 0,
-                                    total: Number(order.total) || 0,
-                                    checkoutOptions: Array.isArray(order.checkoutOptions) ? order.checkoutOptions : [],
                                     estimatedPickupAt: Number(order.estimatedPickupAt) || null,
-                                    originalPickupAt: Number(order.originalPickupAt) || Number(order.estimatedPickupAt) || null,
-                                    isScheduledOrder: order.isScheduledOrder === true,
-                                    items: (order.items || []).filter(Boolean).map(item => ({
-                                        name: item.name || '',
-                                        qty: Number(item.qty) || 0,
-                                        servedQty: Math.max(0, Math.min(Number(item.qty) || 0, Number(item.servedQty) || 0)),
-                                        price: Number(item.price) || 0,
-                                        options: Array.isArray(item.options) ? item.options : [],
-                                        note: item.note || item.remark || ''
-                                    }))
+                                    isScheduledOrder: order.isScheduledOrder === true
                                 };
-                                nextPickupLookup[key] = lookupRecord;
-                                if (JSON.stringify(previousPickupLookup[key]) !== JSON.stringify(lookupRecord)) {
-                                    lookupUpdates[`pickupLookup/${key}`] = lookupRecord;
+                                nextPublicQueue[key] = queueRecord;
+                                if (JSON.stringify(previousPublicQueue[key]) !== JSON.stringify(queueRecord)) {
+                                    projectionUpdates[`publicQueue/${key}`] = queueRecord;
+                                }
+
+                                if (typeof order.trackingToken === 'string' && /^[a-f0-9]{64}$/.test(order.trackingToken)) {
+                                    const trackingRecord = {
+                                        number: String(order.number ?? ''),
+                                        status: order.status || 'pending',
+                                        dateString: order.dateString || '',
+                                        estimatedPickupAt: Number(order.estimatedPickupAt) || null,
+                                        originalPickupAt: Number(order.originalPickupAt) || Number(order.estimatedPickupAt) || null,
+                                        isScheduledOrder: order.isScheduledOrder === true,
+                                        items: (order.items || []).filter(Boolean).map(item => ({
+                                            name: String(item.name || ''),
+                                            qty: Number(item.qty) || 0,
+                                            servedQty: Math.max(0, Math.min(Number(item.qty) || 0, Number(item.servedQty) || 0))
+                                        }))
+                                    };
+                                    nextPublicTracking[order.trackingToken] = trackingRecord;
+                                    if (JSON.stringify(previousPublicTracking[order.trackingToken]) !== JSON.stringify(trackingRecord)) {
+                                        projectionUpdates[`publicOrderTracking/${order.trackingToken}`] = trackingRecord;
+                                    }
                                 }
                             });
 
-                            Object.keys(previousPickupLookup).forEach(key => {
-                                if (!nextPickupLookup[key]) lookupUpdates[`pickupLookup/${key}`] = null;
+                            Object.keys(previousPublicQueue).forEach(key => {
+                                if (!nextPublicQueue[key]) projectionUpdates[`publicQueue/${key}`] = null;
+                            });
+                            Object.keys(previousPublicTracking).forEach(token => {
+                                if (!nextPublicTracking[token]) projectionUpdates[`publicOrderTracking/${token}`] = null;
                             });
                             syncScheduledSlotReservations(allOrders.value).catch(error => console.warn('同步既有預定單時段容量失敗：', error));
-                            if (Object.keys(lookupUpdates).length) {
-                                const lookupSnapshotToSave = nextPickupLookup;
-                                pickupLookupSyncQueue = pickupLookupSyncQueue.then(async () => {
-                                    await update(dbRef(db), lookupUpdates);
-                                    previousPickupLookup = lookupSnapshotToSave;
+                            if (Object.keys(projectionUpdates).length) {
+                                const queueSnapshotToSave = nextPublicQueue;
+                                const trackingSnapshotToSave = nextPublicTracking;
+                                publicProjectionSyncQueue = publicProjectionSyncQueue.then(async () => {
+                                    await update(dbRef(db), projectionUpdates);
+                                    previousPublicQueue = queueSnapshotToSave;
+                                    previousPublicTracking = trackingSnapshotToSave;
                                 }).catch(error => {
-                                    console.error('公開取餐查詢資料同步失敗：', error);
+                                    console.error('公開訂單進度同步失敗：', error);
                                 });
                             }
 
@@ -1793,14 +1857,12 @@ const moveCategoryDown = (idx) => {
             const isToday = computed(() => selectedDate.value === `${new Date().getFullYear()}-${String(new Date().getMonth()+1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`);
             const formattedDateString = computed(() => selectedDate.value.replace(/-/g, '/'));
             
-            const pendingOrders = computed(() => filteredOrders.value.filter(o => o.status === 'pending').sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)));
+            const pendingOrders = computed(() => filteredOrders.value.filter(o => o.status === 'pending').sort((a,b) => (Number(a.estimatedPickupAt) || Number(a.createdAt) || 0) - (Number(b.estimatedPickupAt) || Number(b.createdAt) || 0) || (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0)));
             const cancelRequestedOrders = computed(() => filteredOrders.value.filter(o => o.status === 'cancel_requested').sort((a,b)=>(a.cancellationRequestedAt||a.createdAt||0)-(b.cancellationRequestedAt||b.createdAt||0)));
             const processingOrders = computed(() => filteredOrders.value.filter(o => (o.status === 'paid' || o.status === 'cancel_requested') && o.isScheduledOrder !== true).sort((a,b) => {
-                const aDue = !!a.isScheduledOrder && Number(a.estimatedPickupAt) > 0 && Number(a.estimatedPickupAt) <= currentTime.value && (a.items || []).some(item => getRemainingItemQty(item) > 0);
-                const bDue = !!b.isScheduledOrder && Number(b.estimatedPickupAt) > 0 && Number(b.estimatedPickupAt) <= currentTime.value && (b.items || []).some(item => getRemainingItemQty(item) > 0);
-                if (aDue !== bDue) return aDue ? -1 : 1;
-                if (aDue && bDue) return Number(a.estimatedPickupAt) - Number(b.estimatedPickupAt);
-                return (a.createdAt || 0) - (b.createdAt || 0);
+                const aTime = Number(a.estimatedPickupAt) || Number(a.createdAt) || 0;
+                const bTime = Number(b.estimatedPickupAt) || Number(b.createdAt) || 0;
+                return aTime - bTime || (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0);
             }));
             const scheduledOrders = computed(() => filteredOrders.value.filter(o => !o.isAddon && o.isScheduledOrder === true && ['paid', 'cancel_requested'].includes(o.status)).sort((a,b) => Number(a.estimatedPickupAt || 0) - Number(b.estimatedPickupAt || 0)));
             const historyOrders = computed(() => filteredOrders.value.filter(o => o.status === 'done' || o.status === 'archived').sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)));
@@ -2531,7 +2593,9 @@ const salesReport = computed(() => {
                         activeCheckoutOptions.value.find(o => o.id === id)
                     ).filter(Boolean);
                     const now = new Date();
+                    const trackingToken = createTrackingToken();
                     const orderData = {
+                        trackingToken,
                         number: finalNumber,
                         items: newCartItems,
                         checkoutOptions: chosenCheckoutOptions,
@@ -2592,6 +2656,16 @@ const salesReport = computed(() => {
                             throw writeError;
                         }
                     }
+                    posTrackingNumber.value = String(finalNumber);
+                    try {
+                        const trackingUrl = new URL('./index.html', window.location.href);
+                        trackingUrl.searchParams.set('track', trackingToken);
+                        posTrackingQrDataUrl.value = await QRCode.toDataURL(trackingUrl.toString(), { width: 280, margin: 1, errorCorrectionLevel: 'M' });
+                        showPosTrackingQr.value = true;
+                    } catch (qrError) {
+                        console.warn('現場訂單 QR Code 產生失敗：', qrError);
+                        alert('訂單已成功建立，但 QR Code 產生失敗。請稍後從訂單紀錄重新處理追蹤資訊。');
+                    }
                     posCart.value = {};
                     posPhoneSuffix.value = '';
                     posNote.value = '';
@@ -2606,7 +2680,21 @@ const salesReport = computed(() => {
                 }
             };
 
-            const updateOrderNote = (order) => { update(dbRef(db), { [`orders/${order.key}/note`]: order.note || '' }); };
+            const openOrderTrackingQr = async (order) => {
+                const token = order?.trackingToken;
+                if (!token || !/^[a-f0-9]{64}$/.test(token)) return;
+                try {
+                    const trackingUrl = new URL('./index.html', window.location.href);
+                    trackingUrl.searchParams.set('track', token);
+                    posTrackingNumber.value = String(order.number || '');
+                    posTrackingQrDataUrl.value = await QRCode.toDataURL(trackingUrl.toString(), { width: 280, margin: 1, errorCorrectionLevel: 'M' });
+                    showPosTrackingQr.value = true;
+                } catch (error) {
+                    alert('QR Code 產生失敗：' + (error?.message || error));
+                }
+            };
+
+            const updateOrderNote = (order, value) => { update(dbRef(db), { [`orders/${order.key}/note`]: String(value || '') }); };
             const toggleShopStatus = () => { set(dbRef(db, 'shopStatus'), !shopIsOpen.value); };
             const filterOrdersByDate = () => { filteredOrders.value = allOrders.value.filter(order => order.dateString === selectedDate.value.replace(/-/g, '/')); };
 
@@ -3249,13 +3337,13 @@ const saveOrderPickupTime = async (order, value) => {
     const oldTimestamp = Number(order.estimatedPickupAt) || (createdAt + waitMinutes * 60000);
     if (timestamp < createdAt) { alert('預計取餐時間不能早於訂單成立時間。'); return; }
     const offset = (timestamp - (createdAt + waitMinutes * 60000)) / 60000;
-    const active = allOrders.value.filter(item => !item.isAddon && ['pending', 'paid', 'cancel_requested'].includes(item.status)).sort((a,b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
+    const wasScheduled = order.isScheduledOrder === true || order.pickupTimeLocked === true;
+    const active = wasScheduled ? [] : allOrders.value.filter(item => !item.isAddon && !item.pickupTimeLocked && item.isScheduledOrder !== true && ['pending', 'paid', 'cancel_requested'].includes(item.status)).sort((a,b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
     const targetIndex = active.findIndex(item => item.key === order.key);
-    const previousLatest = active.slice(0, targetIndex).reduce((latest, item) => Math.max(latest, Number(item.estimatedPickupAt) || 0), 0);
-    if (previousLatest && timestamp < previousLatest && !confirm('這個時間早於前面的訂單，可能造成取餐順序衝突，仍要套用嗎？')) return;
+    const previousLatest = targetIndex > 0 ? active.slice(0, targetIndex).reduce((latest, item) => Math.max(latest, Number(item.estimatedPickupAt) || 0), 0) : 0;
+    if (!wasScheduled && previousLatest && timestamp < previousLatest && !confirm('這個時間早於前面的「一般訂單」，可能造成取餐順序衝突，仍要套用嗎？')) return;
     try {
         let actualOldTimestamp = oldTimestamp;
-        const wasScheduled = order.isScheduledOrder === true || order.pickupTimeLocked === true;
         if (wasScheduled && new Date(timestamp).getMinutes() % 30 !== 0) { alert('預定取餐時間請選擇每 30 分鐘的時段（例如 12:00 或 12:30）。'); return; }
         const oldSlotKey = String(order.scheduledSlotKey || getScheduledSlotKey(oldTimestamp) || '');
         const nextSlotKey = getScheduledSlotKey(timestamp);
@@ -3287,11 +3375,10 @@ const saveOrderPickupTime = async (order, value) => {
             alert('訂單狀態已變更，時間未更新。'); return;
         }
         if (wasScheduled && oldSlotKey && oldSlotKey !== nextSlotKey) await updateScheduledSlotReservation(order.key, oldSlotKey, 0, 0);
-        await update(dbRef(db, `pickupLookup/${order.key}`), { estimatedPickupAt: timestamp, originalPickupAt: Number(order.originalPickupAt) || actualOldTimestamp });
         const delta = timestamp - actualOldTimestamp;
         let cursor = timestamp;
         let lockedConflict = false;
-        for (const nextOrder of active.slice(targetIndex + 1)) {
+        for (const nextOrder of (wasScheduled || targetIndex < 0 ? [] : active.slice(targetIndex + 1))) {
             if (nextOrder.pickupTimeLocked || nextOrder.isScheduledOrder) {
                 const lockedTime = Number(nextOrder.estimatedPickupAt) || 0;
                 if (lockedTime && lockedTime < cursor) lockedConflict = true;
@@ -3313,7 +3400,6 @@ const saveOrderPickupTime = async (order, value) => {
                 return current;
             });
             if (!result.committed) lockedConflict = true;
-            else await update(dbRef(db, `pickupLookup/${nextOrder.key}`), { estimatedPickupAt: candidate, originalPickupAt: Number(nextOrder.originalPickupAt) || oldNextTime });
             cursor = candidate;
         }
         if (lockedConflict) alert('已更新這筆訂單，但後續有已鎖定時間或同步中的訂單造成順序衝突，請人工確認排隊時間。');
@@ -3454,7 +3540,7 @@ const applyBatchPickupAdjustment = async () => {
     const activeKeys = new Set(active.map(order => order.key));
     const proposedByKey = {};
     active.forEach((order, index) => { const createdAt = Number(order.createdAt) || 0; const proposedTime = batchPickupMode.value === 'set' ? targetTime : (Number(order.estimatedPickupAt) || (createdAt + (Number(waitSettings.value.estimatedWaitMinutes) || 0) * 60000)) + Number(batchPickupMinutes.value) * 60000; proposedByKey[order.key] = Math.max(createdAt, proposedTime); });
-    const sequence = allOrders.value.filter(order => !order.isAddon && ['pending', 'paid', 'cancel_requested'].includes(order.status)).sort((a,b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
+    const sequence = allOrders.value.filter(order => !order.isAddon && !order.pickupTimeLocked && order.isScheduledOrder !== true && ['pending', 'paid', 'cancel_requested'].includes(order.status)).sort((a,b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
     let previousSequenceTime = 0;
     const conflict = sequence.some(order => {
         const nextTime = activeKeys.has(order.key) ? proposedByKey[order.key] : (Number(order.estimatedPickupAt) || 0);
@@ -3462,7 +3548,7 @@ const applyBatchPickupAdjustment = async () => {
         if (nextTime) previousSequenceTime = nextTime;
         return outOfOrder;
     });
-    if (conflict && !confirm('批次調整後會與其他訂單（包含已鎖定預定單）產生時間順序衝突，仍要套用嗎？')) return;
+    if (conflict && !confirm('批次調整後，一般訂單之間會產生取餐時間順序衝突，仍要套用嗎？')) return;
     const proposed = active.map(order => proposedByKey[order.key]);
     try {
         const results = await Promise.all(active.map((order, index) => runTransaction(dbRef(db, `orders/${order.key}`), current => {
@@ -3476,7 +3562,6 @@ const applyBatchPickupAdjustment = async () => {
         })));
         if (results.some(result => !result.committed)) alert('部分訂單在調整期間已被其他裝置更新，請重新檢查。');
         else {
-            await Promise.all(active.map((order, index) => update(dbRef(db, `pickupLookup/${order.key}`), { estimatedPickupAt: proposed[index], originalPickupAt: Number(order.originalPickupAt) || Number(order.estimatedPickupAt) || proposed[index] })));
             showBatchPickupModal.value = false;
         }
     } catch (error) { alert('批次調整失敗：' + (error?.message || error)); }
@@ -3717,13 +3802,15 @@ const toggleItemReady = (order, itemIndex) => changeItemServed(order, itemIndex,
                 dailyRevenue, cashRevenue, linePayRevenue, completedOrdersCount, lowStockItems, showLowStockModal, restoreAutoDisabledStockItem, toggleMenuItemActive, getOrderItemStock, readyToPickupOrders, reportRefundRecords, salesReport, showReport, updateStatus, exportCombinedReport, cancelRequestedOrders, approveCancellation, rejectCancellation, archiveOrder,
                 shopIsOpen, toggleShopStatus, deleteOrder, deleteHistoryOrder, deleteOrderItem, openPendingItemSelector, confirmPendingItemRemoval, toggleItemReady,
                 deleteAllOrdersByDate, currentTab, frontTab, isDesktop, menuSettings, 
-                brandSettings, waitSettings, savedWaitMinutes, waitApplyScope, scheduledCapacitySettings, showBatchPickupModal, batchPickupMode, batchPickupMinutes, batchPickupTime, formatPickupTime, formatPickupTimeInput, saveOrderPickupTime, lockOrderPickupTime, unlockOrderPickupTime, isPickupTimeLate, applyBatchPickupAdjustment,
+                brandSettings, waitSettings, savedWaitMinutes, waitApplyScope, scheduledCapacitySettings, showBatchPickupModal, showScheduledOrdersModal, showScheduledSettingsModal, batchPickupMode, batchPickupMinutes, batchPickupTime, formatPickupTime, formatPickupTimeInput, saveOrderPickupTime, lockOrderPickupTime, unlockOrderPickupTime, isPickupTimeLate, applyBatchPickupAdjustment,
                 menuCategories, newCategory, addCategory, removeCategory, 
                 sharedOptionGroups, addSharedGroup, removeSharedGroup, importSharedGroup, 
                 saveFrontEndSettings, addMenuItem, moveMenuUp, moveMenuDown, 
                 addOptionGroup, removeOptionGroup, addOption, removeOption, removeMenuItem, filteredOrders, 
                 posCart, posPhoneSuffix, posNote, posPaymentMethod, posSelectedItem, posSelections, activeMenuSettings,
                 posCartCount, posCartTotal, addPosCart, confirmPosAddOptions, handlePosSelect, isPosOptionSelected, increasePosCart, decreasePosCart, removePosCartItem, clearPosCart, handlePosPhoneSuffixInput, isPosSubmitting, submitPosOrder, updateOrderNote,
+                showPosTrackingQr, posTrackingQrDataUrl, posTrackingNumber,
+                openOrderTrackingQr,
                 recallOrder, marqueeSettings, showPrepStats, preparationStats, prepOverviewCutoff, expandedPrepItems, togglePrepItem, expandedServedItems, prepAlertRules, addPrepAlertRule, removePrepAlertRule, togglePrepAlertProduct, getPrepAlertRuleCount,
                 showSearchModal, searchQuery, searchStatus, searchResults, isMenuCompactMode, selectedMenuCategory, filteredMenuSettings, inactiveMenuSettings, moveMenuUpFiltered, moveMenuDownFiltered, moveCategoryUp, moveCategoryDown, scrollToTop,
                 activeCategoryTab, isMenuNoticeOpen, checkoutSettings, checkoutGroups, sharedImageLibrary, showImagePicker, imagePickerTarget, newLibraryImage, imageLibraryMessage, openImagePicker, closeImagePicker, selectLibraryImage, addLibraryImage, copyImageUrl, deleteLibraryImage, addCheckoutGroup, removeCheckoutGroup, addCheckoutGroupOption, removeCheckoutGroupOption, activeCheckoutOptions, checkoutOptionGroups, posSelectedCheckoutOptions, togglePosCheckoutOption, posFinalTotal, isPosCheckoutOptionsOpen, isPosModalOpen, isPosCheckoutView, isConnected,

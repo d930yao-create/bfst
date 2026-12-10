@@ -124,7 +124,7 @@
 
                     <button @click="isTrackingMode=true" class="w-full py-5 bg-white border-2 border-stone-100 text-stone-600 rounded-2xl font-bold text-xl shadow-sm flex items-center justify-center gap-2 active:scale-95 transition-transform hover:bg-stone-50 hover:border-stone-200">
                         <span class="material-icons-round text-2xl text-yellow-500">search</span>
-                        單號追蹤
+                        QR Code 訂單追蹤
                     </button>
                 </div>
             </div>
@@ -277,6 +277,11 @@
                         </template>
                         <p v-if="pickupTimeUpdated" class="text-xs text-emerald-700 font-bold mt-1">取餐時間已更新</p>
                     </div>
+                    <div v-if="myOrder.trackingToken && !myOrderFromNumberTracking" class="mt-4 p-4 rounded-xl border border-stone-100 bg-stone-50 text-center">
+                        <p class="text-sm font-bold text-stone-700 mb-2">跨裝置追蹤訂單</p>
+                        <img v-if="trackingQrDataUrl" :src="trackingQrDataUrl" alt="訂單追蹤 QR Code" class="w-40 h-40 mx-auto bg-white p-2 rounded-lg">
+                        <p class="text-[11px] text-stone-500 mt-2">可用手機相機掃描，或截圖保存 QR Code；請勿轉傳給他人。</p>
+                    </div>
                     <div v-if="myOrder.status === 'cancel_requested'" class="mt-4 p-3 bg-amber-50 text-amber-800 rounded-xl text-xs leading-relaxed">已收到您的取消申請，店員確認後會更新結果，請稍候。</div>
                     <div v-if="myOrder.status === 'cancelled'" class="mt-4 p-3 bg-stone-100 text-stone-600 rounded-xl text-xs">這筆訂單已取消，若要重新購買，請返回首頁重新點餐。</div>
                 </div>
@@ -324,7 +329,7 @@
                     </div>
                 </div>
 
-                <div v-if="myOrder" class="bg-stone-50 rounded-2xl p-5 mb-6 border border-stone-100">
+                <div v-if="myOrder && !myOrderFromNumberTracking" class="bg-stone-50 rounded-2xl p-5 mb-6 border border-stone-100">
                     <div class="flex justify-between items-center mb-3 cursor-pointer" @click="showDetails = !showDetails">
                         <span class="text-xs font-bold text-stone-400 tracking-widest uppercase">Order Details</span>
                         <span class="material-icons-round text-stone-300 text-lg transform transition-transform" :class="showDetails ? 'rotate-180' : ''">expand_more</span>
@@ -415,15 +420,10 @@
 
     <div v-if="isTrackingMode" class="fixed inset-0 bg-white z-40 flex flex-col items-center justify-center p-6 animate-[slideUp_0.3s_ease-out]">
         <button @click="isTrackingMode=false" class="absolute top-6 right-6 text-stone-400 p-2"><span class="material-icons-round text-4xl">close</span></button>
-        <h2 class="text-3xl font-bold text-stone-800 mb-2 serif">輸入領餐號碼</h2>
-        <p class="text-stone-400 text-base mb-8">櫃台點餐的客人，請輸入取餐號碼</p>
-        <input type="tel" maxlength="5" v-model="tempTrackInput" @input="trackError=''" placeholder="888" 
-    class="w-full text-center text-8xl font-bold text-brick border-b-4 border-stone-100 focus:border-brick outline-none py-6 mb-2 bg-transparent serif placeholder-stone-200 h-40">
-        <p v-if="trackError" class="text-brick font-bold mb-6 h-6 animate-[fadeIn_0.3s_ease-out]">{{ trackError }}</p>
-        <div v-else class="h-6 mb-6"></div>
-        <button @click="startTracking" :disabled="!tempTrackInput" class="w-full max-w-xs py-5 bg-brick text-white rounded-xl font-bold text-2xl shadow-lg shadow-red-100 disabled:opacity-50 active:scale-95 transition-transform">
-            開始追蹤
-        </button>
+        <h2 class="text-3xl font-bold text-stone-800 mb-2 serif">QR Code 訂單追蹤</h2>
+        <p class="text-stone-500 text-center text-base mb-6 leading-relaxed">為保護訂單資料，已改用專屬 QR Code 查詢。請使用手機相機掃描結帳後取得的 QR Code，即可查看最新進度。</p>
+        <p v-if="trackError" class="text-brick font-bold mb-6 text-center animate-[fadeIn_0.3s_ease-out]">{{ trackError }}</p>
+        <button @click="isTrackingMode=false; trackError=''" class="w-full max-w-xs py-5 bg-brick text-white rounded-xl font-bold text-xl shadow-lg active:scale-95 transition-transform">知道了</button>
     </div>
 
     <div v-if="isConfirming" class="fixed inset-0 bg-black/60 z-40 flex items-end sm:items-center justify-center p-0 sm:p-4 backdrop-blur-sm" @click.self="isConfirming=false">
@@ -496,8 +496,9 @@
 <script type="module">
     import { createApp, ref, computed, onMounted, watch } from 'https://unpkg.com/vue@3/dist/vue.esm-browser.js';
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-    import { getDatabase, ref as rawDbRef, push, onValue, serverTimestamp, remove, get, set, query, orderByChild, equalTo, update } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
-    
+    import { getDatabase, ref as rawDbRef, push, onValue, serverTimestamp, remove, get, set, update } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+    import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+    import QRCode from "https://cdn.jsdelivr.net/npm/qrcode@1.5.4/+esm";
 
     function applyBrandThemeColor(inputColor) {
         const hex = /^#[0-9a-fA-F]{6}$/.test(inputColor || '') ? inputColor : '#9E5A5A';
@@ -545,9 +546,23 @@
         root.style.setProperty('--color-primary-contrast', l > 0.62 ? '#292524' : '#ffffff');
     }
 
-    const app = initializeApp(window.MARKET_CONFIG.firebase);
+    const app = initializeApp(window.MARKET_CONFIG.firebase, 'market-customer');
     const db = getDatabase(app);
+    const auth = getAuth(app);
     const storageKey = (key) => key;
+    const createTrackingToken = () => {
+        const bytes = new Uint8Array(32);
+        window.crypto.getRandomValues(bytes);
+        return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    };
+    const ensureCustomerAuth = () => new Promise((resolve, reject) => {
+        let unsubscribe = () => {};
+        unsubscribe = onAuthStateChanged(auth, async user => {
+            unsubscribe();
+            try { resolve(user || (await signInAnonymously(auth)).user); }
+            catch (error) { reject(error); }
+        }, error => { unsubscribe(); reject(error); });
+    });
     const dbRef = (database, path) => path ? rawDbRef(database, path) : rawDbRef(database);
 
 
@@ -583,6 +598,8 @@
             
             const myOrder = ref(null);
             const myAddonOrder = ref(null); 
+            const trackingQrDataUrl = ref('');
+            const customerUid = ref(null);
             const isSubmitting = ref(false);
             const currentCallingNumber = ref(null);
             const shopIsOpen = ref(true);
@@ -643,6 +660,18 @@
                 if (!value) return '';
                 return new Date(value).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
             };
+            watch(() => myOrder.value?.trackingToken, async token => {
+                trackingQrDataUrl.value = '';
+                if (!token || myOrderFromNumberTracking.value) return;
+                try {
+                    const trackingUrl = new URL('./index.html', window.location.href);
+                    trackingUrl.searchParams.set('track', token);
+                    trackingQrDataUrl.value = await QRCode.toDataURL(trackingUrl.toString(), { width: 240, margin: 1, errorCorrectionLevel: 'M' });
+                } catch (error) {
+                    console.warn('產生訂單追蹤 QR Code 失敗：', error);
+                }
+            });
+
             watch(() => ({ key: myOrder.value?.key, eta: myOrder.value?.estimatedPickupAt }), (nextValue, previousValue) => {
                 if (nextValue?.key && nextValue.key === previousValue?.key && nextValue.eta && Number(nextValue.eta) !== Number(previousValue.eta || 0)) {
                     pickupTimeUpdated.value = true;
@@ -650,7 +679,15 @@
                 }
             });
 
-            onMounted(() => {
+            onMounted(async () => {
+                try {
+                    const customer = await ensureCustomerAuth();
+                    customerUid.value = customer.uid;
+                } catch (authError) {
+                    console.error('顧客匿名登入失敗：', authError);
+                    alert('目前無法建立安全的訂單連線，請重新整理頁面或稍後再試。若持續發生，請聯絡店家。');
+                    return;
+                }
                 onValue(dbRef(db, '.info/connected'), (snap) => { isConnected.value = snap.val() === true; });
                 onValue(dbRef(db, 'brandInfo'), (snapshot) => {
                     if (snapshot.val()) {
@@ -707,41 +744,38 @@
                     menu.value = fullMenu.value.filter(item => item.active && (item.stock === null || item.stock === undefined || item.stock === '' || Number(item.stock) > 0)); 
                 });
  
-                const savedOrderKey = localStorage.getItem(storageKey('market_order_key'));
-                if (savedOrderKey) {
-                    const savedOrderRef = dbRef(db, `orders/${savedOrderKey}`);
-                    onValue(savedOrderRef, (snapshot) => {
-                        const data = snapshot.val();
-                        if (data) {
-                            myOrder.value = { ...data, key: snapshot.key };
-                            hasEnteredShop.value = true;
-                        } else {
-                            myOrder.value = null;
+                const urlTrackingToken = new URLSearchParams(window.location.search).get('track');
+                if (urlTrackingToken && /^[a-f0-9]{64}$/.test(urlTrackingToken)) {
+                    attachPublicTracking(urlTrackingToken);
+                } else {
+                    const savedOrderKey = localStorage.getItem(storageKey('market_order_key'));
+                    if (savedOrderKey) {
+                        const savedOrderRef = dbRef(db, `orders/${savedOrderKey}`);
+                        onValue(savedOrderRef, (snapshot) => {
+                            const data = snapshot.val();
+                            if (data && data.ownerUid === customerUid.value) {
+                                myOrder.value = { ...data, key: snapshot.key };
+                                hasEnteredShop.value = true;
+                            } else {
+                                myOrder.value = null;
+                                localStorage.removeItem(storageKey('market_order_key'));
+                            }
+                        }, error => {
+                            console.warn('讀取舊訂單失敗（可能是尚未綁定顧客 UID 的舊訂單）：', error);
                             localStorage.removeItem(storageKey('market_order_key'));
-                        }
-                    });
-                }
-                
-                const savedAddonKey = localStorage.getItem(storageKey('market_addon_key'));
-                if (savedAddonKey) {
-                    onValue(dbRef(db, `orders/${savedAddonKey}`), (snapshot) => {
-                        const data = snapshot.val();
-                        if (data) {
-                            myAddonOrder.value = { ...data, key: snapshot.key };
-                        } else {
-                            myAddonOrder.value = null;
+                        });
+                    }
+                    const savedAddonKey = localStorage.getItem(storageKey('market_addon_key'));
+                    if (savedAddonKey) {
+                        onValue(dbRef(db, `orders/${savedAddonKey}`), (snapshot) => {
+                            const data = snapshot.val();
+                            if (data && data.ownerUid === customerUid.value) myAddonOrder.value = { ...data, key: snapshot.key };
+                            else { myAddonOrder.value = null; localStorage.removeItem(storageKey('market_addon_key')); }
+                        }, error => {
+                            console.warn('讀取舊加點單失敗（可能是尚未綁定顧客 UID 的舊訂單）：', error);
                             localStorage.removeItem(storageKey('market_addon_key'));
-                        }
-                    });
-                }
-
-                const savedTrack = localStorage.getItem(storageKey('market_tracked_number'));
-                if (savedTrack) {
-                    trackedNumber.value = savedTrack; 
-                    hasEnteredShop.value = true;
-                    const savedTrackedKey = localStorage.getItem(storageKey('market_tracked_order_key'));
-                    if (savedTrackedKey && !localStorage.getItem(storageKey('market_order_key'))) attachTrackedOrder(savedTrackedKey);
-                    else if (!localStorage.getItem(storageKey('market_order_key'))) attachTrackedOrderByNumber(savedTrack);
+                        });
+                    }
                 }
             });
 
@@ -957,7 +991,7 @@
                     }
 
                     const todayStr = `${new Date().getFullYear()}/${(new Date().getMonth()+1).toString().padStart(2,'0')}/${new Date().getDate().toString().padStart(2,'0')}`;
-                    const snapshot = await get(dbRef(db, 'pickupLookup'));
+                    const snapshot = await get(dbRef(db, 'publicQueue'));
                     const activeNumbers = [];
                     if (snapshot.exists()) {
                         snapshot.forEach(child => {
@@ -1046,6 +1080,7 @@
 
                 if (isAppending.value && myOrder.value && myOrder.value.key) {
                     const addonData = {
+                        ownerUid: customerUid.value,
                         number: myOrder.value.number, parentKey: myOrder.value.key, isAddon: true, items: newCartItems,
                         checkoutOptions: chosenCheckoutOptions, total: finalTotal.value, originalTotal: finalTotal.value, originalBaseTotal: finalTotal.value, originalAddonTotal: 0, estimatedPickupAt: Date.now() + currentWaitMinutes * 60000, originalPickupAt: Date.now() + currentWaitMinutes * 60000, pickupTimeOffsetMinutes: 0, pickupTimeLocked: false, isScheduledOrder: false, status: 'pending', stockDeducted: false,
                         createdAt: serverTimestamp(), timeString: timeString, dateString: dateString
@@ -1071,7 +1106,10 @@
                 }
                 
                 const nextEstimatedPickupAt = Math.max(Date.now() + currentWaitMinutes * 60000, queueLatestPickupAt);
+                const trackingToken = createTrackingToken();
                 const newOrderData = {
+                    ownerUid: customerUid.value,
+                    trackingToken,
                     number: finalNumber, 
                     items: newCartItems, 
                     checkoutOptions: chosenCheckoutOptions, 
@@ -1093,17 +1131,7 @@
 
                 const newRef = push(ordersRef);
                 try {
-                    await update(dbRef(db), {
-                        [`orders/${newRef.key}`]: newOrderData,
-                        [`pickupLookup/${newRef.key}`]: {
-                            number: String(finalNumber),
-                            status: 'pending',
-                            dateString,
-                            createdAt: Date.now(),
-                            estimatedPickupAt: newOrderData.estimatedPickupAt,
-                            originalPickupAt: newOrderData.originalPickupAt
-                        }
-                    });
+                    await set(newRef, newOrderData);
                 } catch (error) {
                     console.error('訂單寫入 Firebase 失敗：', error);
                     isSubmitting.value = false;
@@ -1166,10 +1194,7 @@
                 if (myOrderFromNumberTracking.value || !myOrder.value?.key || myOrder.value.status !== 'pending') return;
                 if (confirm('確定要直接取消這筆尚未付款的訂單嗎？取消後將直接移除訂單。')) {
                     try {
-                        await update(dbRef(db), {
-                            [`orders/${myOrder.value.key}`]: null,
-                            [`pickupLookup/${myOrder.value.key}`]: null
-                        });
+                        await remove(dbRef(db, `orders/${myOrder.value.key}`));
                         myOrder.value = null;
                         localStorage.removeItem(storageKey('market_order_key'));
                         hasEnteredShop.value = false;
@@ -1194,86 +1219,36 @@
                 }
             };
 
-            const attachTrackedOrder = (orderKey) => {
-                if (!orderKey) return;
+            const attachPublicTracking = (token) => {
+                if (!token || !/^[a-f0-9]{64}$/.test(token)) return;
                 if (trackedOrderUnsubscribe) trackedOrderUnsubscribe();
-                trackedOrderKey.value = orderKey;
-                localStorage.setItem(storageKey('market_tracked_order_key'), orderKey);
-                trackedOrderUnsubscribe = onValue(dbRef(db, `pickupLookup/${orderKey}`), snapshot => {
+                trackedOrderKey.value = null;
+                hasEnteredShop.value = true;
+                isTrackingMode.value = true;
+                trackError.value = '';
+                trackedOrderUnsubscribe = onValue(dbRef(db, `publicOrderTracking/${token}`), snapshot => {
                     const data = snapshot.val();
                     if (data) {
-                        myOrder.value = { ...data, key: snapshot.key };
+                        myOrder.value = { ...data, key: null };
+                        trackedNumber.value = String(data.number || '');
                         myOrderFromNumberTracking.value = true;
+                        isTrackedNumberCalled.value = data.status === 'done';
                         hasEnteredShop.value = true;
-                    } else if (myOrderFromNumberTracking.value) {
-                        myOrder.value = null;
-                        myOrderFromNumberTracking.value = false;
-                        trackedOrderKey.value = null;
-                        localStorage.removeItem(storageKey('market_tracked_order_key'));
-                    }
-                }, error => { console.warn('讀取公開訂單追蹤資料失敗：', error); });
-            };
-            const attachTrackedOrderByNumber = async (number) => {
-                try {
-                    const pickupLookupRef = dbRef(db, 'pickupLookup');
-                    const q = query(pickupLookupRef, orderByChild('number'), equalTo(String(number)));
-                    const snapshot = await get(q);
-                    let matchedKey = null;
-                    let latestCreatedAt = -1;
-                    snapshot.forEach(child => {
-                        const record = child.val();
-                        if (!record || ['done', 'archived', 'cancelled'].includes(record.status)) return;
-                        const createdAt = Number(record.createdAt) || 0;
-                        if (createdAt >= latestCreatedAt) { latestCreatedAt = createdAt; matchedKey = child.key; }
-                    });
-                    if (matchedKey) attachTrackedOrder(matchedKey);
-                } catch (error) { console.warn('讀取取餐單號對應訂單失敗：', error); }
-            };
-
-            const startTracking = async () => {
-                if (tempTrackInput.value) {
-                    trackError.value = '';
-                    const inputNum = tempTrackInput.value.toString();
-                    
-                    const pickupLookupRef = dbRef(db, 'pickupLookup');
-                    const q = query(pickupLookupRef, orderByChild('number'), equalTo(inputNum));
-                    
-                    try {
-                        const snapshot = await get(q);
-                        let matchedOrderKey = null;
-                        let latestCreatedAt = -1;
-                        if (snapshot.exists()) {
-                            snapshot.forEach((child) => {
-                                const order = child.val();
-                                if (!['done', 'archived', 'cancelled'].includes(order.status)) {
-                                    const createdAt = Number(order.createdAt) || 0;
-                                    if (createdAt >= latestCreatedAt) { latestCreatedAt = createdAt; matchedOrderKey = child.key; }
-                                }
-                            });
-                        }
-                        
-                        if (!matchedOrderKey) {
-                            trackError.value = '目前沒有這個號碼喔，是不是記錯了呢';
-                            return;
-                        }
-                        
-                        const audio = document.getElementById('pickupSound');
-                        if (audio) {
-                            audio.volume = 0; 
-                            audio.play().then(() => { audio.pause(); audio.currentTime = 0; }).catch(() => {});
-                        }
-
-                        trackedNumber.value = inputNum;
-                        localStorage.setItem(storageKey('market_tracked_number'), trackedNumber.value);
-                        if (!localStorage.getItem(storageKey('market_order_key'))) attachTrackedOrder(matchedOrderKey);
                         isTrackingMode.value = false;
-                        tempTrackInput.value = '';
-                        hasEnteredShop.value = true;
-                        
-                    } catch (error) {
-                        trackError.value = '系統提示: ' + error.message;
+                        trackError.value = '';
+                    } else {
+                        myOrder.value = null;
+                        trackError.value = '找不到這筆訂單，請確認 QR Code 是否正確或詢問店家。';
                     }
-                }
+                }, error => {
+                    console.warn('讀取 QR Code 訂單進度失敗：', error);
+                    trackError.value = '目前無法讀取訂單進度，請稍後再試。';
+                });
+            };
+
+            const startTracking = () => {
+                trackError.value = '請使用手機相機掃描訂單 QR Code，即可開啟安全的訂單進度頁面。';
+                isTrackingMode.value = true;
             };
 
             const stopTracking = () => {
@@ -1307,7 +1282,7 @@
             return { 
                 brandInfo, marqueeData, waitSettings, pickupTimeUpdated, formatPickupTime,
                 groupedMenu, 
-                menu, cart, myOrder, isSubmitting, currentCallingNumber,
+                menu, cart, myOrder, trackingQrDataUrl, isSubmitting, currentCallingNumber,
                 getItemCount, addToCart, removeFromCart, cartCount, cartTotal, submitOrder, getStatusText,
                 shopIsOpen, showDetails, isConfirming, openConfirmation,
                 resetOrder, cancelOrder, requestCancellation, showPickupModal, closePickupModal,
