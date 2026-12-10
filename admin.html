@@ -231,6 +231,16 @@
                 </header>
                 
                 <div class="flex-1 overflow-y-auto p-2 space-y-2">
+                    <section v-if="scheduledOrders.length" class="rounded-xl border border-amber-200 bg-amber-50/60 p-3 space-y-2">
+                        <div class="flex items-center justify-between"><p class="text-xs font-bold text-amber-900">預定單待製作</p><span class="text-[10px] font-bold text-amber-800 bg-amber-100 rounded-full px-2 py-0.5">{{ scheduledOrders.length }} 筆</span></div>
+                        <article v-for="order in scheduledOrders" :key="'scheduled-'+order.key" class="bg-white rounded-lg border border-amber-100 p-3 space-y-2">
+                            <div class="flex justify-between items-center"><b class="text-base text-stone-800">#{{ order.number }}</b><span class="text-xs font-bold text-amber-800">取餐 {{ formatPickupTime(order.estimatedPickupAt) }}</span></div>
+                            <p class="text-[11px] text-stone-500">{{ (order.items || []).map(item => `${item.name} ×${getRemainingItemQty(item)}`).filter(Boolean).join('、') }}</p>
+                            <p class="text-[10px] text-stone-400">預計開始製作：{{ formatPickupTime(order.prepStartAt) }}</p>
+                            <div v-if="order.status === 'cancel_requested'" class="flex gap-2"><button @click="approveCancellation(order)" class="flex-1 min-h-[40px] rounded-lg bg-red-600 text-white text-xs font-bold">確認取消</button><button @click="rejectCancellation(order)" class="flex-1 min-h-[40px] rounded-lg bg-stone-100 border border-stone-200 text-stone-700 text-xs font-bold">駁回申請</button></div>
+                            <button v-else @click="promoteScheduledOrder(order, true)" class="w-full min-h-[40px] rounded-lg bg-amber-600 text-white text-xs font-bold">加入製作排隊</button>
+                        </article>
+                    </section>
                     <article v-for="order in processingOrders" :key="order.key" class="p-2.5 border border-red-100 bg-red-50/20 rounded-lg shadow-sm relative">
                         
                         <button @click.stop.prevent="deleteOrder(order)" class="absolute -top-2 -left-2 bg-red-500 text-white w-8 h-8 rounded-md flex items-center justify-center shadow-lg z-[40] active:scale-90 touch-manipulation">
@@ -252,6 +262,7 @@
                                 </div>
                                 <div class="flex items-center gap-1.5 flex-shrink-0">
                                     <span class="text-[10px] px-2 py-1 rounded-full font-bold" :class="order.paymentMethod === 'LINE Pay' ? 'bg-emerald-50 text-emerald-700' : 'bg-stone-100 text-stone-600'">{{ order.paymentMethod || '現金' }}</span>
+                                    <span v-if="order.scheduledWasPromoted" class="text-[10px] px-2 py-1 rounded-full font-bold bg-amber-100 text-amber-800">預定單轉入製作</span>
                                     <span v-if="order.status === 'cancel_requested'" class="text-[10px] px-2 py-1 rounded-full font-bold bg-amber-100 text-amber-800">取消申請中</span>
                                     <span v-else class="text-[10px] px-2 py-1 rounded-full font-bold bg-orange-100 text-orange-700">製作中</span>
                                 </div>
@@ -369,9 +380,10 @@
                 <div class="absolute top-10 bottom-0 right-0 w-[60%] lg:w-[240px] bg-stone-50 border-l border-stone-200 shadow-2xl transition-transform duration-300 flex flex-col z-20"
                      :class="showPrepStats ? 'translate-x-0' : 'translate-x-full'">
                     <div class="p-3 bg-stone-200 flex justify-between items-center flex-shrink-0 border-b border-stone-300">
-                        <span class="text-xs font-bold text-stone-700 flex items-center gap-1"><span class="material-icons-round text-[14px] text-stone-500">list_alt</span> 總待做量</span>
+                        <span class="text-xs font-bold text-stone-700 flex items-center gap-1"><span class="material-icons-round text-[14px] text-stone-500">list_alt</span> 出餐準備總覽</span>
                         <button @click="showPrepStats = false" class="text-stone-400 hover:text-stone-600 bg-stone-100 rounded-md w-5 h-5 flex items-center justify-center shadow-sm"><span class="material-icons-round text-xs">close</span></button>
                     </div>
+                    <div class="p-2 border-b border-stone-200 bg-white"><label class="block text-[10px] font-bold text-stone-500 mb-1">統計取餐時間截至</label><input type="time" v-model="prepOverviewCutoff" class="w-full border border-stone-200 bg-stone-50 rounded-lg px-2 py-1.5 text-xs"><p class="text-[9px] text-stone-400 mt-1">合計一般製作中與預定單待製作的未出餐份數</p></div>
                     <div class="flex-1 overflow-y-auto p-2 space-y-2 nav-scrollbar">
                         <div v-if="preparationStats.length === 0" class="text-center text-stone-400 text-xs mt-6">
                             目前沒有待做品項
@@ -391,7 +403,7 @@
                                     
                                     <span class="text-sm font-bold text-stone-700 truncate">{{ stat.baseName }}</span>
                                 </div>
-                                <span class="text-sm font-bold text-white bg-primary w-7 h-7 flex flex-shrink-0 items-center justify-center rounded-full shadow-sm">{{ stat.totalQty }}</span>
+                                <div class="text-right flex-shrink-0"><span class="text-sm font-bold text-white bg-primary w-7 h-7 flex items-center justify-center rounded-full shadow-sm">{{ stat.totalQty }}</span><span class="block text-[9px] text-stone-400 mt-0.5">一般 {{ stat.immediateQty }}／預定 {{ stat.scheduledQty }}</span></div>
                             </div>
                             
                             <div v-show="expandedPrepItems[stat.statKey]" class="bg-stone-50 border-t border-stone-100 p-2 space-y-1.5 animate-[fadeIn_0.2s_ease-out]">
@@ -615,6 +627,19 @@
                     </section>
 
                     <section class="bg-white p-5 rounded-xl shadow-sm border border-stone-200">
+                        <h3 class="font-bold text-stone-800 mb-4 flex items-center gap-2"><span class="material-icons-round text-primary">schedule</span> 等候資訊設定</h3>
+                        <div class="space-y-3">
+                            <label class="flex items-center justify-between gap-3 p-3 rounded-lg bg-stone-50 border border-stone-100"><div><p class="text-sm font-bold text-stone-700">前台顯示預估等候時間</p><p class="text-[10px] text-stone-400">開啟後，首頁與訂單追蹤頁會顯示等候時間</p></div><input type="checkbox" v-model="waitSettings.showEstimatedWait" class="w-5 h-5 accent-primary"></label>
+                            <div><label class="block text-xs font-bold text-stone-500 mb-1">預估等候時間（分鐘）</label><div class="flex items-center gap-2"><button type="button" @click="waitSettings.estimatedWaitMinutes = Math.max(0, Number(waitSettings.estimatedWaitMinutes || 0) - 5)" class="w-12 h-11 rounded-lg border border-stone-200 bg-stone-50 font-bold text-lg">−5</button><input type="number" min="0" max="600" step="5" inputmode="numeric" v-model.number="waitSettings.estimatedWaitMinutes" class="min-w-0 flex-1 bg-stone-50 border border-stone-200 rounded-lg p-2.5 text-sm font-bold text-center outline-none focus:border-primary"><button type="button" @click="waitSettings.estimatedWaitMinutes = Math.min(600, Number(waitSettings.estimatedWaitMinutes || 0) + 5)" class="w-12 h-11 rounded-lg border border-stone-200 bg-stone-50 font-bold text-lg">+5</button></div></div>
+                            <div class="p-3 rounded-lg bg-stone-50 border border-stone-100 space-y-2">
+                                <p class="text-xs font-bold text-stone-600">調整時套用範圍</p>
+                                <label class="flex items-start gap-2 text-xs text-stone-600"><input type="radio" name="waitApplyScope" value="future" v-model="waitApplyScope" class="mt-0.5 accent-primary"><span><b>只影響新訂單</b><span class="block text-[10px] text-stone-400">已成立的訂單時間維持不變（建議）</span></span></label>
+                                <label class="flex items-start gap-2 text-xs text-stone-600"><input type="radio" name="waitApplyScope" value="active" v-model="waitApplyScope" class="mt-0.5 accent-primary"><span><b>同步調整目前未完成訂單</b><span class="block text-[10px] text-stone-400">調整待結帳及製作中的一般訂單；預定單與已完成訂單不變</span></span></label>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section class="bg-white p-5 rounded-xl shadow-sm border border-stone-200">
                         <h3 class="font-bold text-stone-800 mb-4 flex items-center gap-2">
                             <span class="material-icons-round text-primary">info</span> 候餐提醒設定
                         </h3>
@@ -822,22 +847,14 @@
 <div v-show="frontTab === 'categories'" class="space-y-4 animate-[fadeIn_0.2s_ease-out]">
 
     <section class="bg-white p-5 rounded-xl shadow-sm border border-stone-200">
-        <h3 class="font-bold text-stone-800 mb-4 flex items-center gap-2"><span class="material-icons-round text-primary">schedule</span> 等候資訊設定</h3>
-        <div class="space-y-3">
-            <label class="flex items-center justify-between gap-3 p-3 rounded-lg bg-stone-50 border border-stone-100"><div><p class="text-sm font-bold text-stone-700">前台顯示預估等候時間</p><p class="text-[10px] text-stone-400">客人會看到目前大約需等待多久及個別訂單時間會一併調整</p></div><input type="checkbox" v-model="waitSettings.showEstimatedWait" class="w-5 h-5 accent-primary"></label>
-            <div>
-                <label class="block text-xs font-bold text-stone-500 mb-1">預估等候時間（分鐘）</label>
-                <div class="flex items-center gap-2">
-                    <button type="button" @click="waitSettings.estimatedWaitMinutes = Math.max(0, Number(waitSettings.estimatedWaitMinutes || 0) - 5)" class="w-12 h-11 rounded-lg border border-stone-200 bg-white text-xl font-bold text-stone-600 active:bg-stone-100">−</button>
-                    <div class="flex-1 text-center rounded-lg bg-stone-50 border border-stone-200 py-2.5 text-base font-bold tabular-nums">{{ Math.max(0, Number(waitSettings.estimatedWaitMinutes || 0)) }} 分鐘</div>
-                    <button type="button" @click="waitSettings.estimatedWaitMinutes = Math.min(600, Number(waitSettings.estimatedWaitMinutes || 0) + 5)" class="w-12 h-11 rounded-lg border border-stone-200 bg-white text-xl font-bold text-stone-600 active:bg-stone-100">＋</button>
-                </div>
-                <p class="text-[10px] text-stone-400 mt-1">每次調整 5 分鐘，範圍 0–600 分鐘；目前僅保留原本同步規則。</p>
-            </div>
-        </div>
+        <h3 class="font-bold text-stone-800 mb-2 flex items-center gap-2"><span class="material-icons-round text-primary">event_available</span> 預定單接單與產能管理</h3>
+        <p class="text-[10px] text-stone-400 mb-3">以餐點份數計算，每 30 分鐘為一個預定時段。設為 0 代表不限制；啟用後會以 Firebase 交易控管多人同時預約。</p>
+        <label class="block text-xs font-bold text-stone-500 mb-1">每個 30 分鐘時段可接單份數上限</label>
+        <input type="number" min="0" max="9999" step="1" inputmode="numeric" v-model.number="scheduledCapacitySettings.portionsPerSlot" class="w-full bg-stone-50 border border-stone-200 rounded-lg p-2.5 text-sm font-bold outline-none focus:border-primary">
+        <label class="block text-xs font-bold text-stone-500 mb-1 mt-3">預定單提前進入製作的時間（分鐘）</label>
+        <input type="number" min="0" max="240" step="5" inputmode="numeric" v-model.number="scheduledCapacitySettings.prepLeadMinutes" class="w-full bg-stone-50 border border-stone-200 rounded-lg p-2.5 text-sm font-bold outline-none focus:border-primary">
     </section>
 
-    
     <section class="bg-white rounded-xl shadow-sm border border-stone-200 overflow-hidden">
         <header @click="activeCategoryTab = activeCategoryTab === 'categories' ? '' : 'categories'" class="p-4 bg-stone-50 flex justify-between items-center cursor-pointer hover:bg-stone-100 transition-colors">
             <h3 class="font-bold text-stone-800 flex items-center gap-2">
@@ -1181,14 +1198,7 @@
             <header class="p-4 bg-stone-800 text-white flex items-center justify-between"><div><h3 class="font-bold">批次調整預計取餐時間</h3><p class="text-xs text-stone-300 mt-1">只調整未鎖定的一般訂單</p></div><button @click="showBatchPickupModal=false" class="w-9 h-9 rounded-md bg-white/10"><span class="material-icons-round">close</span></button></header>
             <div class="p-4 space-y-3">
                 <div class="grid grid-cols-2 gap-2"><button @click="batchPickupMode='shift'" class="py-2 rounded-lg border text-sm font-bold" :class="batchPickupMode==='shift' ? 'bg-primary text-white border-primary' : 'bg-stone-50 text-stone-600 border-stone-200'">提前／延後分鐘數</button><button @click="batchPickupMode='set'" class="py-2 rounded-lg border text-sm font-bold" :class="batchPickupMode==='set' ? 'bg-primary text-white border-primary' : 'bg-stone-50 text-stone-600 border-stone-200'">統一設定時間</button></div>
-                <div v-if="batchPickupMode==='shift'">
-                    <label class="block text-xs text-stone-500 font-bold mb-1">分鐘數（正數延後時間、負數提前時間）</label>
-                    <div class="flex items-center gap-2">
-                        <button type="button" @click="batchPickupMinutes = Number(batchPickupMinutes || 0) - 5" class="w-12 h-11 rounded-lg border border-stone-200 bg-white text-xl font-bold text-stone-600 active:bg-stone-100">−</button>
-                        <div class="flex-1 text-center rounded-lg bg-stone-50 border border-stone-200 py-2.5 text-base font-bold tabular-nums">{{ Number(batchPickupMinutes || 0) }} 分鐘</div>
-                        <button type="button" @click="batchPickupMinutes = Number(batchPickupMinutes || 0) + 5" class="w-12 h-11 rounded-lg border border-stone-200 bg-white text-xl font-bold text-stone-600 active:bg-stone-100">＋</button>
-                    </div>
-                </div>
+                <div v-if="batchPickupMode==='shift'"><label class="block text-xs text-stone-500 font-bold mb-1">分鐘數（正數延後時間、負數提前時間）</label><div class="flex items-center gap-2"><button type="button" @click="batchPickupMinutes = Number(batchPickupMinutes || 0) - 5" class="w-12 h-11 rounded-lg border border-stone-200 bg-stone-50 font-bold">−5</button><input type="number" step="5" inputmode="numeric" v-model.number="batchPickupMinutes" class="min-w-0 flex-1 border border-stone-200 bg-stone-50 rounded-lg p-3 text-sm text-center"><button type="button" @click="batchPickupMinutes = Number(batchPickupMinutes || 0) + 5" class="w-12 h-11 rounded-lg border border-stone-200 bg-stone-50 font-bold">+5</button></div></div>
                 <div v-else><label class="block text-xs text-stone-500 font-bold mb-1">統一預計取餐時間</label><input type="time" v-model="batchPickupTime" class="w-full border border-stone-200 bg-stone-50 rounded-lg p-3 text-sm"></div>
                 <p class="text-[10px] text-stone-400">已鎖定的預定單不會被修改；若與其他鎖定時間產生先後衝突，系統會提醒。</p>
                 <div class="flex gap-2"><button @click="showBatchPickupModal=false" class="flex-1 py-2.5 rounded-lg border border-stone-200 text-stone-600 text-sm font-bold">取消</button><button @click="applyBatchPickupAdjustment" class="flex-1 py-2.5 rounded-lg bg-primary text-white text-sm font-bold">套用調整</button></div>
@@ -1527,9 +1537,12 @@ const moveCategoryDown = (idx) => {
             const isDesktop = ref(window.innerWidth >= 1024);
             const showPrepStats = ref(false); 
             const expandedPrepItems = ref({});
+            const prepOverviewCutoff = ref('23:59');
             const expandedServedItems = ref({});
             const waitSettings = ref({ showWaitingCount: false, showEstimatedWait: false, estimatedWaitMinutes: 20 });
             const savedWaitMinutes = ref(20);
+            const waitApplyScope = ref('future');
+            const scheduledCapacitySettings = ref({ portionsPerSlot: 0, prepLeadMinutes: 15 });
             const showBatchPickupModal = ref(false);
             const batchPickupMode = ref('shift');
             const batchPickupMinutes = ref(5);
@@ -1541,7 +1554,10 @@ const moveCategoryDown = (idx) => {
             let isEvaluatingPrepAlerts = false;
             let prepAlertEvaluationQueued = false;
             const currentTime = ref(Date.now());
-            setInterval(() => { currentTime.value = Date.now(); }, 30000);
+            setInterval(() => {
+                currentTime.value = Date.now();
+                allOrders.value.filter(order => order && order.isScheduledOrder === true && order.status === 'paid' && Number(order.prepStartAt || (Number(order.estimatedPickupAt) - (Number(scheduledCapacitySettings.value.prepLeadMinutes) || 0) * 60000)) <= currentTime.value).forEach(order => promoteScheduledOrder(order, false));
+            }, 30000);
             const sharedImageLibrary = ref([]);
             const showImagePicker = ref(false);
             const imagePickerTarget = ref(null);
@@ -1647,6 +1663,7 @@ const moveCategoryDown = (idx) => {
                             Object.keys(previousPickupLookup).forEach(key => {
                                 if (!nextPickupLookup[key]) lookupUpdates[`pickupLookup/${key}`] = null;
                             });
+                            syncScheduledSlotReservations(allOrders.value).catch(error => console.warn('同步既有預定單時段容量失敗：', error));
                             if (Object.keys(lookupUpdates).length) {
                                 const lookupSnapshotToSave = nextPickupLookup;
                                 pickupLookupSyncQueue = pickupLookupSyncQueue.then(async () => {
@@ -1678,8 +1695,16 @@ const moveCategoryDown = (idx) => {
                         onValue(dbRef(db, 'waitSettings'), s => {
                             const value = s.val() || {};
                             waitSettings.value = { ...waitSettings.value, ...value };
+                            waitApplyScope.value = value.applyScope === 'active' ? 'active' : 'future';
                             savedWaitMinutes.value = Math.max(0, Number(value.estimatedWaitMinutes ?? 20) || 0);
                             updateMarqueeCount();
+                        });
+                        onValue(dbRef(db, 'scheduledCapacitySettings'), s => {
+                            const value = s.val() || {};
+                            scheduledCapacitySettings.value = {
+                                portionsPerSlot: Math.max(0, Math.floor(Number(value.portionsPerSlot) || 0)),
+                                prepLeadMinutes: Math.max(0, Math.min(240, Math.floor(Number(value.prepLeadMinutes ?? 15) || 0)))
+                            };
                         });
                         onValue(dbRef(db, 'prepAlertRules'), s => {
                             const raw = s.val() || [];
@@ -1770,13 +1795,14 @@ const moveCategoryDown = (idx) => {
             
             const pendingOrders = computed(() => filteredOrders.value.filter(o => o.status === 'pending').sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)));
             const cancelRequestedOrders = computed(() => filteredOrders.value.filter(o => o.status === 'cancel_requested').sort((a,b)=>(a.cancellationRequestedAt||a.createdAt||0)-(b.cancellationRequestedAt||b.createdAt||0)));
-            const processingOrders = computed(() => filteredOrders.value.filter(o => o.status === 'paid' || o.status === 'cancel_requested').sort((a,b) => {
+            const processingOrders = computed(() => filteredOrders.value.filter(o => (o.status === 'paid' || o.status === 'cancel_requested') && o.isScheduledOrder !== true).sort((a,b) => {
                 const aDue = !!a.isScheduledOrder && Number(a.estimatedPickupAt) > 0 && Number(a.estimatedPickupAt) <= currentTime.value && (a.items || []).some(item => getRemainingItemQty(item) > 0);
                 const bDue = !!b.isScheduledOrder && Number(b.estimatedPickupAt) > 0 && Number(b.estimatedPickupAt) <= currentTime.value && (b.items || []).some(item => getRemainingItemQty(item) > 0);
                 if (aDue !== bDue) return aDue ? -1 : 1;
                 if (aDue && bDue) return Number(a.estimatedPickupAt) - Number(b.estimatedPickupAt);
                 return (a.createdAt || 0) - (b.createdAt || 0);
             }));
+            const scheduledOrders = computed(() => filteredOrders.value.filter(o => !o.isAddon && o.isScheduledOrder === true && ['paid', 'cancel_requested'].includes(o.status)).sort((a,b) => Number(a.estimatedPickupAt || 0) - Number(b.estimatedPickupAt || 0)));
             const historyOrders = computed(() => filteredOrders.value.filter(o => o.status === 'done' || o.status === 'archived').sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)));
             const readyToPickupOrders = computed(() => filteredOrders.value.filter(o => o.status === 'done').sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)));
             const cancelledOrders = computed(() => filteredOrders.value.filter(o => o.status === 'cancelled').sort((a,b)=>(Number(b.cancelledAt || b.lastRefundCompletedAt || b.createdAt || 0) - Number(a.cancelledAt || a.lastRefundCompletedAt || a.createdAt || 0))));
@@ -1924,7 +1950,11 @@ const saveFrontEndSettings = async () => {
         'marqueeData/showCount': marqueeSettings.value.showCount,
         'marqueeData/count': waitingOrdersCount.value,
         checkoutOptions: JSON.parse(JSON.stringify(checkoutSettings.value)),
-        waitSettings: { ...waitSettings.value, estimatedWaitMinutes: Math.max(0, Math.min(600, Math.floor(Number(waitSettings.value.estimatedWaitMinutes) || 0))) },
+        waitSettings: { ...waitSettings.value, estimatedWaitMinutes: Math.max(0, Math.min(600, Math.floor(Number(waitSettings.value.estimatedWaitMinutes) || 0))), applyScope: waitApplyScope.value === 'active' ? 'active' : 'future' },
+        scheduledCapacitySettings: {
+            portionsPerSlot: Math.max(0, Math.min(9999, Math.floor(Number(scheduledCapacitySettings.value.portionsPerSlot) || 0))),
+            prepLeadMinutes: Math.max(0, Math.min(240, Math.floor(Number(scheduledCapacitySettings.value.prepLeadMinutes) || 0)))
+        },
         prepAlertRules: JSON.parse(JSON.stringify(prepAlertRules.value))
     };
 
@@ -1969,7 +1999,10 @@ const saveFrontEndSettings = async () => {
         await update(rawDbRef(db), updates);
         const activeOrders = allOrders.value.filter(order => !order.isAddon && ['pending', 'paid', 'cancel_requested'].includes(order.status) && !order.pickupTimeLocked && !order.isScheduledOrder);
         const hasMissingPickupTimes = activeOrders.some(order => !Number(order.estimatedPickupAt));
-        if (nextWaitMinutes !== previousWaitMinutes || hasMissingPickupTimes) {
+        const shouldApplyToActive = waitApplyScope.value === 'active' && (nextWaitMinutes !== previousWaitMinutes || hasMissingPickupTimes);
+        if (shouldApplyToActive && activeOrders.length && !confirm(`即將同步調整 ${activeOrders.length} 筆未完成的一般訂單的預計取餐時間（預定單不受影響）。確定套用嗎？`)) {
+            // 設定仍會儲存，新等候時間只套用於之後成立的訂單。
+        } else if (shouldApplyToActive && (nextWaitMinutes !== previousWaitMinutes || hasMissingPickupTimes)) {
             const recalculations = await Promise.allSettled(activeOrders.map(async order => {
                 const result = await runTransaction(dbRef(db, `orders/${order.key}`), current => {
                     if (!current || current.isAddon || current.pickupTimeLocked || current.isScheduledOrder || !['pending', 'paid', 'cancel_requested'].includes(current.status)) return;
@@ -2055,7 +2088,9 @@ const salesReport = computed(() => {
 
             const preparationStats = computed(() => {
                 const stats = {};
-                processingOrders.value.forEach(order => {
+                const cutoff = new Date(`${selectedDate.value}T${prepOverviewCutoff.value || '23:59'}:00`).getTime();
+                [...processingOrders.value, ...scheduledOrders.value].filter(order => !Number(order.estimatedPickupAt) || Number(order.estimatedPickupAt) <= cutoff).forEach(order => {
+                    const isScheduledPrep = order.isScheduledOrder === true;
                     (order.items || []).forEach(item => {
                         const remainingQty = getRemainingItemQty(item);
                         if (remainingQty > 0) {
@@ -2072,10 +2107,14 @@ const salesReport = computed(() => {
                                     baseName,
                                     category: menuItem ? menuItem.category : '其他',
                                     totalQty: 0,
+                                    immediateQty: 0,
+                                    scheduledQty: 0,
                                     detailsMap: {}
                                 };
                             }
                             stats[identity].totalQty += remainingQty;
+                            if (isScheduledPrep) stats[identity].scheduledQty += remainingQty;
+                            else stats[identity].immediateQty += remainingQty;
                             const optStr = (item.options && item.options.length ? item.options.join(', ') : '基本 / 原味') + (item.note || item.remark ? `（備註：${item.note || item.remark}）` : '');
                             stats[identity].detailsMap[optStr] = (stats[identity].detailsMap[optStr] || 0) + remainingQty;
                         }
@@ -2435,6 +2474,10 @@ const salesReport = computed(() => {
                         if (!confirm(`⚠️ 撞號提醒！\n單號將自動微調為「${finalNumber}」，確定結帳嗎？`)) return;
                     }
 
+                    const queueLatestPickupAt = allOrders.value
+                        .filter(order => !order.isAddon && order.isScheduledOrder !== true && order.dateString === todayStr && ['pending', 'paid', 'cancel_requested'].includes(order.status))
+                        .reduce((latest, order) => Math.max(latest, Number(order.estimatedPickupAt) || 0), 0);
+                    const nextEstimatedPickupAt = Math.max(Date.now() + currentWaitMinutes * 60000, queueLatestPickupAt);
                     const newCartItems = [];
                     for (const [, cItem] of cartEntries) {
                         const itemPrice = Number(cItem.item?.price) || 0;
@@ -2496,8 +2539,8 @@ const salesReport = computed(() => {
                         originalTotal: Number(posFinalTotal.value) || 0,
                         originalBaseTotal: Number(posFinalTotal.value) || 0,
                         originalAddonTotal: 0,
-                        estimatedPickupAt: Date.now() + currentWaitMinutes * 60000,
-                        originalPickupAt: Date.now() + currentWaitMinutes * 60000,
+                        estimatedPickupAt: nextEstimatedPickupAt,
+                        originalPickupAt: nextEstimatedPickupAt,
                         pickupTimeOffsetMinutes: 0,
                         pickupTimeLocked: false,
                         isScheduledOrder: false,
@@ -2902,6 +2945,15 @@ const removeMenuItem = (item) => {
                         alert(abortReason);
                         return;
                     }
+                    if (freshOrder.isScheduledOrder === true) {
+                        const latestOrder = result.snapshot?.val();
+                        if (latestOrder) {
+                            const nextPortions = getOrderPortionCount(latestOrder);
+                            const slotKey = String(latestOrder.scheduledSlotKey || getScheduledSlotKey(latestOrder.estimatedPickupAt) || '');
+                            if (nextPortions > 0) await updateScheduledSlotReservation(order.key, slotKey, nextPortions, 0, true);
+                            else await releaseScheduledSlotReservation({ ...latestOrder, key: order.key });
+                        }
+                    }
                     cancelSelection.value = { ...cancelSelection.value, [order.key]: null };
                 } catch (error) {
                     if (stockRestored && stockItem) {
@@ -2964,6 +3016,10 @@ ${itemSummary || '取消品項'}
                     if (!result.committed) {
                         alert('退款資料已被其他操作更新，請重新整理後確認退款狀態。');
                         return;
+                    }
+                    if (result.snapshot?.val()?.status === 'cancelled') {
+                        const latestOrder = { ...fresh, key: order.key };
+                        if (!await releaseScheduledSlotReservation(latestOrder)) alert('退款已完成，但預定時段容量未能釋放，請檢查該時段紀錄。');
                     }
                     delete refundMethodSelections.value[`${order.key}:${sourceMethod}`];
 
@@ -3097,6 +3153,7 @@ ${itemSummary || '取消品項'}
                         [`orders/${order.key}/refundDue`]: amount
                     });
                     if (amount === 0) await update(dbRef(db, `orders/${order.key}`), { status:'cancelled', cancelledAt:Date.now() });
+                    if (!await releaseScheduledSlotReservation(order)) alert('取消已處理，但預定時段容量未能釋放，請檢查該時段紀錄。');
                     if (String(order.number) === String((await get(dbRef(db, 'currentCallingNumber'))).val())) await set(dbRef(db, 'currentCallingNumber'), null);
                 } catch (error) { alert('取消處理失敗：' + (error?.message || error)); }
             };
@@ -3114,6 +3171,7 @@ ${itemSummary || '取消品項'}
                 if (order.status !== 'done' || getPendingRefundAmount(order) > 0) { alert('尚有退款未完成，無法結案。'); return; }
                 if (!confirm(`確認 #${order.number} 已經取餐完成？`)) return;
                 await update(dbRef(db), { [`orders/${order.key}/status`]: 'archived', [`orders/${order.key}/archivedAt`]: serverTimestamp() });
+                if (!await releaseScheduledSlotReservation(order)) alert('訂單已結案，但預定時段容量未能釋放，請檢查該時段紀錄。');
                 const current = await get(dbRef(db, 'currentCallingNumber'));
                 if (String(current.val()) === String(order.number)) await set(dbRef(db, 'currentCallingNumber'), null);
             };
@@ -3143,9 +3201,13 @@ const deleteOrder = async (order) => {
                 [`orders/${order.key}/refundStatus`]: amount > 0 ? 'pending' : 'none',
                 [`orders/${order.key}/refundDue`]: amount
             });
+            if (!await releaseScheduledSlotReservation(order)) alert('取消已處理，但預定時段容量未能釋放，請檢查該時段紀錄。');
         } catch (error) { alert('取消訂單失敗：' + (error?.message || error)); }
     } else if (order.status === 'pending') {
-        if (confirm(`確定取消尚未付款的訂單 #${order.number}？\n未付款訂單取消後將直接移除，不列入營收。`)) await remove(dbRef(db, `orders/${order.key}`));
+        if (confirm(`確定取消尚未付款的訂單 #${order.number}？\n未付款訂單取消後將直接移除，不列入營收。`)) {
+            if (!await releaseScheduledSlotReservation(order)) { alert('預定時段容量釋放失敗，暫不移除訂單。'); return; }
+            await remove(dbRef(db, `orders/${order.key}`));
+        }
     }
 };
 
@@ -3193,16 +3255,38 @@ const saveOrderPickupTime = async (order, value) => {
     if (previousLatest && timestamp < previousLatest && !confirm('這個時間早於前面的訂單，可能造成取餐順序衝突，仍要套用嗎？')) return;
     try {
         let actualOldTimestamp = oldTimestamp;
+        const wasScheduled = order.isScheduledOrder === true || order.pickupTimeLocked === true;
+        if (wasScheduled && new Date(timestamp).getMinutes() % 30 !== 0) { alert('預定取餐時間請選擇每 30 分鐘的時段（例如 12:00 或 12:30）。'); return; }
+        const oldSlotKey = String(order.scheduledSlotKey || getScheduledSlotKey(oldTimestamp) || '');
+        const nextSlotKey = getScheduledSlotKey(timestamp);
+        const portions = getOrderPortionCount(order);
+        const capacity = Math.max(0, Math.floor(Number(scheduledCapacitySettings.value.portionsPerSlot) || 0));
+        if (wasScheduled) {
+            const reserved = await updateScheduledSlotReservation(order.key, nextSlotKey, portions, capacity);
+            if (!reserved) { alert(`新時段已額滿（每 30 分鐘上限 ${capacity} 份），原預定時間維持不變。`); return; }
+        }
         const targetResult = await runTransaction(dbRef(db, `orders/${order.key}`), current => {
             if (!current || !['pending', 'paid', 'cancel_requested'].includes(current.status)) return;
             actualOldTimestamp = Number(current.estimatedPickupAt) || ((Number(current.createdAt) || createdAt) + waitMinutes * 60000);
             if (!Number(current.originalPickupAt)) current.originalPickupAt = actualOldTimestamp;
             current.estimatedPickupAt = timestamp;
             current.pickupTimeOffsetMinutes = offset;
-            current.pickupTimeSource = 'manual';
+            current.pickupTimeSource = wasScheduled ? 'scheduled' : 'manual';
+            if (wasScheduled) {
+                current.scheduledSlotKey = nextSlotKey;
+                current.scheduledPortions = portions;
+                current.prepStartAt = timestamp - Math.max(0, Number(scheduledCapacitySettings.value.prepLeadMinutes) || 0) * 60000;
+            }
             return current;
         });
-        if (!targetResult.committed) { alert('訂單狀態已變更，時間未更新。'); return; }
+        if (!targetResult.committed) {
+            if (wasScheduled) {
+                if (oldSlotKey !== nextSlotKey) await updateScheduledSlotReservation(order.key, nextSlotKey, 0, 0);
+                else await updateScheduledSlotReservation(order.key, oldSlotKey, portions, capacity);
+            }
+            alert('訂單狀態已變更，時間未更新。'); return;
+        }
+        if (wasScheduled && oldSlotKey && oldSlotKey !== nextSlotKey) await updateScheduledSlotReservation(order.key, oldSlotKey, 0, 0);
         await update(dbRef(db, `pickupLookup/${order.key}`), { estimatedPickupAt: timestamp, originalPickupAt: Number(order.originalPickupAt) || actualOldTimestamp });
         const delta = timestamp - actualOldTimestamp;
         let cursor = timestamp;
@@ -3235,6 +3319,85 @@ const saveOrderPickupTime = async (order, value) => {
         if (lockedConflict) alert('已更新這筆訂單，但後續有已鎖定時間或同步中的訂單造成順序衝突，請人工確認排隊時間。');
     } catch (error) { alert('更新預計取餐時間失敗：' + (error?.message || error)); }
 };
+const promoteScheduledOrder = async (order, manual = false) => {
+    if (!order?.key || order.isScheduledOrder !== true || order.status !== 'paid') return;
+    const pickupAt = Number(order.estimatedPickupAt) || 0;
+    const prepStartAt = Number(order.prepStartAt) || (pickupAt - Math.max(0, Number(scheduledCapacitySettings.value.prepLeadMinutes) || 0) * 60000);
+    if (manual) {
+        const remainingMinutes = Math.max(0, Math.ceil((pickupAt - Date.now()) / 60000));
+        if (!confirm(`將預定單 #${order.number} 加入製作排隊？\n預定取餐：${formatPickupTime(pickupAt)}\n距離取餐：約 ${remainingMinutes} 分鐘\n加入後會移至原本的製作中區域，取餐時間及容量預約都會保留。`)) return;
+    } else if (prepStartAt > Date.now()) return;
+    try {
+        const result = await runTransaction(dbRef(db, `orders/${order.key}`), current => {
+            if (!current || current.isScheduledOrder !== true || !['paid', 'cancel_requested'].includes(current.status)) return;
+            const currentPrepStart = Number(current.prepStartAt) || (Number(current.estimatedPickupAt) - Math.max(0, Number(scheduledCapacitySettings.value.prepLeadMinutes) || 0) * 60000);
+            if (!manual && currentPrepStart > Date.now()) return;
+            current.isScheduledOrder = false;
+            current.scheduledWasPromoted = true;
+            current.scheduledStartedAt = Date.now();
+            current.scheduledStartedBy = manual ? 'staff' : 'auto';
+            current.pickupTimeLocked = true;
+            return current;
+        });
+        if (!result.committed && manual) alert('訂單狀態已更新，請重新整理預定單清單。');
+    } catch (error) { alert('加入製作排隊失敗：' + (error?.message || error)); }
+};
+
+const getScheduledSlotKey = (timestamp) => {
+    const date = new Date(Number(timestamp));
+    if (!Number.isFinite(date.getTime())) return '';
+    const minute = date.getMinutes() < 30 ? '00' : '30';
+    return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}_${String(date.getHours()).padStart(2,'0')}-${minute}`;
+};
+const getOrderPortionCount = (order) => (Array.isArray(order?.items) ? order.items : []).reduce((sum, item) => sum + Math.max(0, Math.floor(Number(item?.qty) || 0)), 0);
+const updateScheduledSlotReservation = async (orderKey, slotKey, portions, capacity, allowOverCapacity = false) => {
+    if (!orderKey || !slotKey) return false;
+    const slotRef = dbRef(db, `scheduledSlotUsage/${slotKey}`);
+    const result = await runTransaction(slotRef, current => {
+        const data = current && typeof current === 'object' ? { ...current } : {};
+        const orders = data.orders && typeof data.orders === 'object' ? { ...data.orders } : {};
+        const previous = Math.max(0, Number(orders[orderKey]?.portions) || 0);
+        const total = Object.values(orders).reduce((sum, entry) => sum + Math.max(0, Number(entry?.portions) || 0), 0);
+        if (previous === portions) return current;
+        if (!allowOverCapacity && portions > 0 && capacity > 0 && total - previous + portions > capacity) return;
+        if (portions > 0) orders[orderKey] = { portions, updatedAt: Date.now() };
+        else delete orders[orderKey];
+        if (Object.keys(orders).length) return { orders };
+        return null;
+    });
+    return result.committed;
+};
+const syncScheduledSlotReservations = async (orders) => {
+    const activeScheduled = (Array.isArray(orders) ? orders : []).filter(order => order && !order.isAddon && order.isScheduledOrder === true && ['pending', 'paid', 'cancel_requested'].includes(order.status));
+    for (const order of activeScheduled) {
+        const timestamp = Number(order.estimatedPickupAt) || 0;
+        const slotKey = String(order.scheduledSlotKey || getScheduledSlotKey(timestamp) || '');
+        const portions = Math.max(0, getOrderPortionCount(order));
+        if (!slotKey || !portions) continue;
+        await updateScheduledSlotReservation(order.key, slotKey, portions, 0, true);
+        if (!order.scheduledSlotKey || Number(order.scheduledPortions) !== portions || !Number(order.prepStartAt)) {
+            await runTransaction(dbRef(db, `orders/${order.key}`), current => {
+                if (!current || current.isScheduledOrder !== true || !['pending', 'paid', 'cancel_requested'].includes(current.status)) return;
+                current.scheduledSlotKey = slotKey;
+                current.scheduledPortions = portions;
+                if (!Number(current.prepStartAt)) current.prepStartAt = timestamp - Math.max(0, Number(scheduledCapacitySettings.value.prepLeadMinutes) || 0) * 60000;
+                return current;
+            });
+        }
+    }
+};
+
+const releaseScheduledSlotReservation = async (order) => {
+    if (!order?.key) return true;
+    try {
+        const latestSnap = await get(dbRef(db, `orders/${order.key}`));
+        const latest = latestSnap.exists() ? { ...latestSnap.val(), key: order.key } : order;
+        const slotKey = String(latest.scheduledSlotKey || order.scheduledSlotKey || getScheduledSlotKey(latest.estimatedPickupAt || order.estimatedPickupAt) || '');
+        if (!slotKey) return true;
+        return await updateScheduledSlotReservation(order.key, slotKey, 0, 0);
+    } catch (error) { console.error('釋放預定時段容量失敗：', error); return false; }
+};
+
 const lockOrderPickupTime = async (order) => {
     if (!order?.key || !Number(order.estimatedPickupAt)) { alert('請先設定預計取餐時間。'); return; }
     const active = allOrders.value.filter(item => !item.isAddon && ['pending', 'paid', 'cancel_requested'].includes(item.status)).sort((a,b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
@@ -3244,19 +3407,35 @@ const lockOrderPickupTime = async (order) => {
     const nextTimes = active.slice(index + 1).map(item => Number(item.estimatedPickupAt) || 0).filter(Boolean);
     const conflict = (previousTimes.length && targetTime < Math.max(...previousTimes)) || (nextTimes.length && targetTime > Math.min(...nextTimes));
     if (conflict && !confirm('這個預定時間與前後訂單的取餐時間順序不同，仍要鎖定嗎？')) return;
-    const result = await runTransaction(dbRef(db, `orders/${order.key}`), current => {
-        if (!current || Number(current.estimatedPickupAt) !== targetTime || !['pending', 'paid', 'cancel_requested'].includes(current.status)) return;
-        current.pickupTimeLocked = true;
-        current.isScheduledOrder = true;
-        current.pickupTimeSource = 'scheduled';
-        current.pickupTimeLockedAt = Date.now();
-        return current;
-    });
-    if (!result.committed) alert('訂單時間或狀態已被其他裝置更新，請重新確認後再鎖定。');
+    if (new Date(targetTime).getMinutes() % 30 !== 0) { alert('預定取餐時間請選擇每 30 分鐘的時段（例如 12:00 或 12:30）。'); return; }
+    const slotKey = getScheduledSlotKey(targetTime);
+    const portions = getOrderPortionCount(order);
+    const capacity = Math.max(0, Math.floor(Number(scheduledCapacitySettings.value.portionsPerSlot) || 0));
+    try {
+        const reserved = await updateScheduledSlotReservation(order.key, slotKey, portions, capacity);
+        if (!reserved) { alert(`此預定時段已額滿（每 30 分鐘上限 ${capacity} 份），請改選其他時間。`); return; }
+        const result = await runTransaction(dbRef(db, `orders/${order.key}`), current => {
+            if (!current || Number(current.estimatedPickupAt) !== targetTime || !['pending', 'paid', 'cancel_requested'].includes(current.status)) return;
+            current.pickupTimeLocked = true;
+            current.isScheduledOrder = true;
+            current.scheduledSlotKey = slotKey;
+            current.scheduledPortions = portions;
+            current.prepStartAt = targetTime - Math.max(0, Number(scheduledCapacitySettings.value.prepLeadMinutes) || 0) * 60000;
+            current.pickupTimeSource = 'scheduled';
+            current.pickupTimeLockedAt = Date.now();
+            return current;
+        });
+        if (!result.committed) { await releaseScheduledSlotReservation({ key: order.key, scheduledSlotKey: slotKey }); alert('訂單時間或狀態已被其他裝置更新，預定設定未完成。'); }
+    } catch (error) {
+        await releaseScheduledSlotReservation({ key: order.key, scheduledSlotKey: slotKey });
+        alert('設定預定時間失敗：' + (error?.message || error));
+    }
 };
 const unlockOrderPickupTime = async (order) => {
-    if (!order?.key || !confirm(`確定解除訂單 #${order.number} 的預定時間鎖定嗎？`)) return;
-    await update(dbRef(db, `orders/${order.key}`), { pickupTimeLocked: false, isScheduledOrder: false, pickupTimeSource: 'manual_offset' });
+    if (!order?.key || !confirm(`確定解除訂單 #${order.number} 的預定時間嗎？`)) return;
+    const released = await releaseScheduledSlotReservation(order);
+    if (!released) { alert('預定時段容量釋放失敗，為避免容量帳目不一致，暫不解除預定。'); return; }
+    await update(dbRef(db, `orders/${order.key}`), { pickupTimeLocked: false, isScheduledOrder: false, scheduledSlotKey: null, scheduledPortions: null, prepStartAt: null, pickupTimeSource: 'manual_offset' });
 };
 const applyBatchPickupAdjustment = async () => {
     const active = allOrders.value.filter(order => !order.isAddon && ['pending', 'paid', 'cancel_requested'].includes(order.status) && !order.pickupTimeLocked && !order.isScheduledOrder);
@@ -3482,6 +3661,15 @@ const confirmPendingItemRemoval = async (order) => {
             alert('訂單已更新或品項數量不足，請重新整理後再操作。');
             return;
         }
+        if (freshOrder.isScheduledOrder === true) {
+            const latestOrder = result.snapshot?.val();
+            if (latestOrder) {
+                const nextPortions = getOrderPortionCount(latestOrder);
+                const slotKey = String(latestOrder.scheduledSlotKey || getScheduledSlotKey(latestOrder.estimatedPickupAt) || '');
+                if (nextPortions > 0) await updateScheduledSlotReservation(order.key, slotKey, nextPortions, 0, true);
+                else await releaseScheduledSlotReservation({ ...latestOrder, key: order.key });
+            }
+        }
         cancelSelection.value = { ...cancelSelection.value, [order.key]: null };
     } catch (error) {
         if (stockRestored && stockItem) {
@@ -3502,8 +3690,13 @@ const toggleItemReady = (order, itemIndex) => changeItemServed(order, itemIndex,
             
             const deleteAllOrdersByDate = async () => { 
                 if (filteredOrders.value.length === 0 || !confirm(`確定清空所有訂單？無法復原！`)) return; 
-                const updates = {}; filteredOrders.value.forEach(order => updates[`orders/${order.key}`] = null); 
-                try { await update(dbRef(db), updates); showReport.value = false; } catch (error) { alert(error.message); } 
+                try {
+                    for (const order of filteredOrders.value.filter(item => item.isScheduledOrder === true)) {
+                        if (!await releaseScheduledSlotReservation(order)) throw new Error(`訂單 #${order.number} 的預定容量未能釋放，已停止清空。`);
+                    }
+                    const updates = {}; filteredOrders.value.forEach(order => updates[`orders/${order.key}`] = null); 
+                    await update(dbRef(db), updates); showReport.value = false;
+                } catch (error) { alert(error.message || error); } 
             };
 
             const addCheckoutGroup = () => {
@@ -3520,18 +3713,18 @@ const toggleItemReady = (order, itemIndex) => changeItemServed(order, itemIndex,
 
             return { 
                 shopName, isLoggedIn, loginUser, loginPass, loginError, checkLogin, logout,
-                selectedDate, isToday, formattedDateString, pendingOrders, processingOrders, historyOrders, cancelledOrders, refundOrders, markRefundGroupCompleted, getRefundRecords, getPendingRefundAmount, getOrderRefundTotal, getCompletedRefundTotal, openOrderAmountModal, showOrderAmountModal, selectedAmountOrder, getPendingRefundGroups, getRefundSourceMethod, refundMethodSelections, formatRecordTime, canCompleteOrder, areAllItemsReady, cancelSelection, openCancelSelector, adjustCancelQty, confirmItemCancellation, getAddonPayments, getBaseOrderAmount, getAddonOrderAmount, getMainOrderItems, changeItemServed, changeAddonItemServed, getServedItemQty, getRemainingItemQty, deleteAddonPaymentItem,
+                selectedDate, isToday, formattedDateString, pendingOrders, processingOrders, scheduledOrders, promoteScheduledOrder, historyOrders, cancelledOrders, refundOrders, markRefundGroupCompleted, getRefundRecords, getPendingRefundAmount, getOrderRefundTotal, getCompletedRefundTotal, openOrderAmountModal, showOrderAmountModal, selectedAmountOrder, getPendingRefundGroups, getRefundSourceMethod, refundMethodSelections, formatRecordTime, canCompleteOrder, areAllItemsReady, cancelSelection, openCancelSelector, adjustCancelQty, confirmItemCancellation, getAddonPayments, getBaseOrderAmount, getAddonOrderAmount, getMainOrderItems, changeItemServed, changeAddonItemServed, getServedItemQty, getRemainingItemQty, deleteAddonPaymentItem,
                 dailyRevenue, cashRevenue, linePayRevenue, completedOrdersCount, lowStockItems, showLowStockModal, restoreAutoDisabledStockItem, toggleMenuItemActive, getOrderItemStock, readyToPickupOrders, reportRefundRecords, salesReport, showReport, updateStatus, exportCombinedReport, cancelRequestedOrders, approveCancellation, rejectCancellation, archiveOrder,
                 shopIsOpen, toggleShopStatus, deleteOrder, deleteHistoryOrder, deleteOrderItem, openPendingItemSelector, confirmPendingItemRemoval, toggleItemReady,
                 deleteAllOrdersByDate, currentTab, frontTab, isDesktop, menuSettings, 
-                brandSettings, waitSettings, savedWaitMinutes, showBatchPickupModal, batchPickupMode, batchPickupMinutes, batchPickupTime, formatPickupTime, formatPickupTimeInput, saveOrderPickupTime, lockOrderPickupTime, unlockOrderPickupTime, isPickupTimeLate, applyBatchPickupAdjustment,
+                brandSettings, waitSettings, savedWaitMinutes, waitApplyScope, scheduledCapacitySettings, showBatchPickupModal, batchPickupMode, batchPickupMinutes, batchPickupTime, formatPickupTime, formatPickupTimeInput, saveOrderPickupTime, lockOrderPickupTime, unlockOrderPickupTime, isPickupTimeLate, applyBatchPickupAdjustment,
                 menuCategories, newCategory, addCategory, removeCategory, 
                 sharedOptionGroups, addSharedGroup, removeSharedGroup, importSharedGroup, 
                 saveFrontEndSettings, addMenuItem, moveMenuUp, moveMenuDown, 
                 addOptionGroup, removeOptionGroup, addOption, removeOption, removeMenuItem, filteredOrders, 
                 posCart, posPhoneSuffix, posNote, posPaymentMethod, posSelectedItem, posSelections, activeMenuSettings,
                 posCartCount, posCartTotal, addPosCart, confirmPosAddOptions, handlePosSelect, isPosOptionSelected, increasePosCart, decreasePosCart, removePosCartItem, clearPosCart, handlePosPhoneSuffixInput, isPosSubmitting, submitPosOrder, updateOrderNote,
-                recallOrder, marqueeSettings, showPrepStats, preparationStats, expandedPrepItems, togglePrepItem, expandedServedItems, prepAlertRules, addPrepAlertRule, removePrepAlertRule, togglePrepAlertProduct, getPrepAlertRuleCount,
+                recallOrder, marqueeSettings, showPrepStats, preparationStats, prepOverviewCutoff, expandedPrepItems, togglePrepItem, expandedServedItems, prepAlertRules, addPrepAlertRule, removePrepAlertRule, togglePrepAlertProduct, getPrepAlertRuleCount,
                 showSearchModal, searchQuery, searchStatus, searchResults, isMenuCompactMode, selectedMenuCategory, filteredMenuSettings, inactiveMenuSettings, moveMenuUpFiltered, moveMenuDownFiltered, moveCategoryUp, moveCategoryDown, scrollToTop,
                 activeCategoryTab, isMenuNoticeOpen, checkoutSettings, checkoutGroups, sharedImageLibrary, showImagePicker, imagePickerTarget, newLibraryImage, imageLibraryMessage, openImagePicker, closeImagePicker, selectLibraryImage, addLibraryImage, copyImageUrl, deleteLibraryImage, addCheckoutGroup, removeCheckoutGroup, addCheckoutGroupOption, removeCheckoutGroupOption, activeCheckoutOptions, checkoutOptionGroups, posSelectedCheckoutOptions, togglePosCheckoutOption, posFinalTotal, isPosCheckoutOptionsOpen, isPosModalOpen, isPosCheckoutView, isConnected,
             };

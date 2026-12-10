@@ -946,6 +946,7 @@
 
             const submitOrder = async () => {
                 let finalNumber = '';
+                let queueLatestPickupAt = 0;
                 const ordersRef = dbRef(db, 'orders');
 
                 if (!isAppending.value) {
@@ -963,6 +964,9 @@
                             const order = child.val();
                             if (order.dateString === todayStr && !['archived', 'cancelled'].includes(order.status)) {
                                 activeNumbers.push(String(order.number));
+                                if (!['done'].includes(order.status) && order.isScheduledOrder !== true) {
+                                    queueLatestPickupAt = Math.max(queueLatestPickupAt, Number(order.estimatedPickupAt) || 0);
+                                }
                             }
                         });
                     }
@@ -1066,6 +1070,7 @@
                     return; 
                 }
                 
+                const nextEstimatedPickupAt = Math.max(Date.now() + currentWaitMinutes * 60000, queueLatestPickupAt);
                 const newOrderData = {
                     number: finalNumber, 
                     items: newCartItems, 
@@ -1074,8 +1079,8 @@
                     originalTotal: finalTotal.value,
                     originalBaseTotal: finalTotal.value,
                     originalAddonTotal: 0,
-                    estimatedPickupAt: Date.now() + currentWaitMinutes * 60000,
-                    originalPickupAt: Date.now() + currentWaitMinutes * 60000,
+                    estimatedPickupAt: nextEstimatedPickupAt,
+                    originalPickupAt: nextEstimatedPickupAt,
                     pickupTimeOffsetMinutes: 0,
                     pickupTimeLocked: false,
                     isScheduledOrder: false,
