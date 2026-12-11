@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>市集叫號顯示器 (滿版大字版)</title>
+    <!-- v1.2 2026-12-11 修改：櫃檯→櫃台統一寫法 -->
     <!-- v1.1 2026-12-11 修改：Vue 固定 3.5.13（跟後台一樣，避免 unpkg 的 vue@3 日後升大版壞掉），其餘不動 -->
 
 
@@ -228,7 +229,7 @@ onValue(dbRef(db, '.info/connected'), (snap) => { isConnected.value = snap.val()
             const readyNumbersText = computed(() => {
                 if (recentDoneOrders.value.length === 0) return '目前無其他待取餐號碼';
                 const nums = recentDoneOrders.value.map(o => `#${o.number}`).join('、');
-                return `✅ 以下號碼皆可取餐： ${nums} 👈 請盡速至櫃檯領取您的美味餐點！`;
+                return `✅ 以下號碼皆可取餐： ${nums} 👈 請盡速至櫃台領取您的美味餐點！`;
             });
 
             watch(currentNumber, (newVal) => {
@@ -238,7 +239,7 @@ onValue(dbRef(db, '.info/connected'), (snap) => { isConnected.value = snap.val()
 
                     setTimeout(() => {
                         const spacedNumber = String(newVal).split('').join(' ');
-                        const speechText = `${spacedNumber} 號，請至櫃檯取餐`;
+                        const speechText = `${spacedNumber} 號，請至櫃台取餐`;
                         const utterance = new SpeechSynthesisUtterance(speechText);
                         utterance.lang = 'zh-TW'; utterance.rate = 0.85; utterance.pitch = 1.2;  
                         window.speechSynthesis.speak(utterance);

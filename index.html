@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v1.7 2026-12-11 修改：提醒詞改白話（微調單號→取餐號碼改成、安全連線→網路連不上、精準刪除→到明細裡刪、移除訂單→這張單就不見了、櫃檯→櫃台統一） -->
 <!-- v1.6 2026-12-11 修改：預定單（與已轉入製作的預定單）不顯示延遲；叫號後變成獨立新訂單的加點單會在客人頁面顯示製作中／可取餐狀態；加點單還在製作中時按關閉回首頁會先提醒 -->
 <!-- v1.5 2026-12-11 修改：叫號（done）後前台不能加點，「我想加點」只在待結帳／製作中顯示；開始加點與送出加點時也會擋下已叫號的訂單 -->
 <!-- v1.4 2026-12-11 修改：加點提醒置中；狀態＋取餐時間左右兩格；整單取消待退款時前台顯示已取消；等餐重複提醒簡化；進度以 cancelAllRequested 視為已取消 -->
@@ -289,7 +290,7 @@
                 </div>
                 <div v-if="myAddonOrder && myAddonOrder.status === 'pending'" class="mb-4 p-4 bg-orange-50 rounded-xl border border-orange-100 relative overflow-hidden text-center">
                     <p class="font-bold text-orange-700 mb-1 flex items-center justify-center gap-1 relative z-10"><span class="material-icons-round text-sm">notifications_active</span> 加點項目待結帳</p>
-                    <p class="text-sm text-orange-600 mb-3 relative z-10">請至櫃檯支付加點金額 <span class="font-bold text-brick text-base">${{ myAddonOrder.total }}</span></p>
+                    <p class="text-sm text-orange-600 mb-3 relative z-10">請至櫃台支付加點金額 <span class="font-bold text-brick text-base">${{ myAddonOrder.total }}</span></p>
                     <button @click="cancelAddon" class="px-4 py-2 bg-white text-orange-500 rounded-lg text-xs font-bold shadow-sm border border-orange-100 active:scale-95 transition-transform relative z-10">取消加點</button>
                 </div>
                 <div v-if="myOrder?.status === 'pending' && !myOrderFromNumberTracking" class="text-center mb-6">
@@ -709,7 +710,7 @@
                     customerUid.value = customer.uid;
                 } catch (authError) {
                     console.error('顧客匿名登入失敗：', authError);
-                    alert('目前無法建立安全的訂單連線，請重新整理頁面或稍後再試。若持續發生，請聯絡店家。');
+                    alert('網路連不上，訂單還沒送出。請重新整理再試一次，還是不行請直接找店員。');
                     return;
                 }
                 onValue(dbRef(db, '.info/connected'), (snap) => { isConnected.value = snap.val() === true; });
@@ -916,7 +917,7 @@
                 const item = selectedItemForOptions.value;
                 if (!item) return;
                 if (item.stock !== null && item.stock !== undefined && item.stock !== '' && getItemCount(item.id) + optionQty.value > Number(item.stock)) {
-                    alert(`「${item.name}」目前庫存不足，請調整數量。`);
+                    alert(`「${item.name}」剩下的不夠了，請減少數量。`);
                     return;
                 }
                 let finalOptNames = [];
@@ -949,7 +950,7 @@
             const removeFromCart = (item) => {
                 const keys = Object.keys(cart.value).filter(k => cart.value[k].item.id === item.id);
                 if (keys.length > 1) {
-                    alert('這個品項您點了多種不同口味，為了避免刪錯，請點擊下方的「點餐明細」使用垃圾桶進行精準刪除喔！');
+                    alert('這個品項您點了多種不同口味，請到下方的「點餐明細」裡刪，才不會刪錯口味喔！');
                     return;
                 }
                 if (keys.length === 1) {
@@ -1030,7 +1031,7 @@
                     } catch (queueReadError) {
                         console.error('讀取取餐號碼失敗：', queueReadError);
                         isSubmitting.value = false;
-                        alert('目前無法確認取餐號碼，訂單尚未送出，購物車已保留。請確認網路後再試一次。');
+                        alert('網路不穩，訂單還沒送出，選好的餐點都還在。請確認網路後再試一次。');
                         return;
                     }
                     const activeNumbers = [];
@@ -1056,11 +1057,11 @@
                         }
                         if (!nextNumber) {
                             isSubmitting.value = false;
-                            alert('這組末三碼今天已被使用太多次，請改輸入其他三位數字（例如手機中間三碼）再送出。');
+                            alert('這組號碼今天太多人用了，請換其他三位數字（例如手機中間三碼）再送出。');
                             return;
                         }
                         finalNumber = nextNumber;
-                        alert(`📢 真巧！您的末三碼有人使用了。系統自動微調取餐單號為「${finalNumber}」，請憑此號碼取餐喔！`);
+                        alert(`📢 真巧！您的末三碼有人使用了。您的取餐號碼改成「${finalNumber}」，請用這個號碼取餐喔！`);
                     }
                 }
  
@@ -1222,7 +1223,7 @@
 
             const cancelOrder = async () => {
                 if (myOrderFromNumberTracking.value || !myOrder.value?.key || myOrder.value.status !== 'pending') return;
-                if (confirm('確定要直接取消這筆尚未付款的訂單嗎？取消後將直接移除訂單。')) {
+                if (confirm('確定要取消這張還沒付款的訂單嗎？取消後這張單就不見了。')) {
                     suppressOrderGoneNotice = true;
                     try {
                         await remove(dbRef(db, `orders/${myOrder.value.key}`));
@@ -1239,7 +1240,7 @@
 
             const requestCancellation = async () => {
                 if (myOrderFromNumberTracking.value || !myOrder.value?.key || myOrder.value.status !== 'paid') return;
-                if (confirm('確定要提出取消申請嗎？送出後需由店員確認，並非立即取消。')) {
+                if (confirm('確定要申請取消嗎？送出後要等店員確認，不是馬上取消喔。')) {
                     try {
                         const requestedAt = Date.now();
                         await update(dbRef(db), {
@@ -1247,7 +1248,7 @@
                             [`orders/${myOrder.value.key}/cancellationRequestedAt`]: requestedAt
                         });
                     } catch (error) {
-                        alert('取消申請送出失敗，訂單狀態可能已更新，請重新確認。');
+                        alert('取消申請沒送成功，請重新確認訂單狀態。');
                     }
                 }
             };
@@ -1304,7 +1305,7 @@
             const getProgressStep = (status, cancelAllRequested) => cancelAllRequested ? 0 : ({ pending: 0, paid: 1, done: 2, archived: 3, cancel_requested: 1, cancelled: 0 }[status] ?? 0);
             const getStatusText = (status) => ({ pending: '已下單・待付款', paid: '餐點製作中', done: '餐點可取餐', archived: '已完成取餐', cancel_requested: '取消申請處理中', cancelled: '訂單已取消' }[status] || '訂單處理中');
             const getStatusIcon = (status) => ({ pending: 'receipt_long', paid: 'soup_kitchen', done: 'takeout_dining', archived: 'check_circle', cancel_requested: 'hourglass_top', cancelled: 'cancel' }[status] || 'receipt_long');
-            const getStatusDescription = (status) => ({ pending: '請至攤位付款，完成付款後開始製作', paid: '店家正在為您準備餐點，請稍候 ♡', done: '餐點已完成，請前往櫃檯取餐', archived: '感謝您的光臨，期待再次為您服務', cancel_requested: '已送出申請，等待店員確認', cancelled: '這筆訂單已取消' }[status] || '訂單狀態更新中');
+            const getStatusDescription = (status) => ({ pending: '請至攤位付款，完成付款後開始製作', paid: '店家正在為您準備餐點，請稍候 ♡', done: '餐點已完成，請前往櫃台取餐', archived: '感謝您的光臨，期待再次為您服務', cancel_requested: '已送出申請，等待店員確認', cancelled: '這筆訂單已取消' }[status] || '訂單狀態更新中');
             const getStatusBadgeClass = (status) => ({ pending: 'bg-stone-100 text-stone-600', paid: 'status-paid', done: 'status-done', archived: 'status-done', cancel_requested: 'bg-amber-100 text-amber-800', cancelled: 'bg-stone-200 text-stone-500' }[status] || 'bg-stone-100 text-stone-600');
             const getStatusPanelClass = (status) => ({ pending: 'bg-stone-100 text-stone-700', paid: 'bg-amber-50 text-amber-800', done: 'status-done', archived: 'status-done', cancel_requested: 'bg-amber-50 text-amber-800', cancelled: 'bg-stone-100 text-stone-600' }[status] || 'bg-stone-100 text-stone-700');
 

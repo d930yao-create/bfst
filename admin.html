@@ -1,5 +1,7 @@
 <!DOCTYPE html>
 <!-- v1.6.1 2026-12-11 熱修：低庫存自動彈窗的監看移到 menuSettings 定義之後（v1.6 放在前面會提早讀取尚未建立的 menuSettings，造成整個後台空白打不開） -->
+<!-- v2.3 2026-12-11 修改：提醒詞與標示改白話（同步→儲存、回補→加回去、釋放容量→預定名額空出來、結案→完成、順序衝突→順序會亂掉、駁回→不取消、公版→共用、封存→存檔、鎖定→固定、整筆→整張單；批次調整時間、作廢、併單維持原詞） -->
+<!-- v2.2 2026-12-11 修改：QR 按鈕拿掉 trackingToken 條件（QR 已改走 track.html?number=單號，只需要單號）；叫號後變獨立新訂單的加點單沒有 trackingToken，原本會沒有 QR 按鈕，現在每張卡都有 -->
 <!-- v2.1 2026-12-11 修改：所有訂單卡新增「加點」按鈕（待結帳／製作中／已出餐／預定單彈窗），店員選品項後產生加點單到待結帳，收款後照現有流程併單；已叫號／已取餐按了會提醒重新下一張新單（現場櫃台單客人掃 QR 只能追蹤、不能加點，改由店員在後台加）；加點延後彈窗時間欄位再縮（拿掉 iPhone 原生外觀避免超出框外） -->
 <!-- v2.0 2026-12-11 修改：叫號前先確認；製作中刪除份數選擇移到該品項下面；已出餐金額移到右上方、拿掉底部總額列；取餐時間不能選過去的時間；已轉入製作的預定單不再被等候時間套用與順延改時間；已取消／已取餐訂單保留在 pickupLookup，掃 QR 可顯示已取消／已取餐；已取餐訂單收成小長條 -->
 <!-- v1.9.2 2026-12-11 修改：製作中金額「待退」與金額間距加大（mr-0.5 → mr-1.5），只用空格分隔 -->
@@ -155,7 +157,7 @@
                             <p class="text-xs text-stone-500 mb-2">{{ (order.items || []).map(i => i.name + ' x' + i.qty).join('、') }}</p>
                             <div class="flex gap-2">
                                 <button @click="approveCancellation(order)" class="flex-1 py-2 rounded-full bg-red-600 text-white text-xs font-bold">確認取消</button>
-                                <button @click="rejectCancellation(order)" class="flex-1 py-2 rounded-full bg-stone-100 text-stone-700 text-xs font-bold border border-stone-200">駁回申請</button>
+                                <button @click="rejectCancellation(order)" class="flex-1 py-2 rounded-full bg-stone-100 text-stone-700 text-xs font-bold border border-stone-200">不取消</button>
                             </div>
                         </article>
                     </div>
@@ -214,7 +216,7 @@
                             <!-- 收款列：左起垃圾桶取消整單、QR、加點，右為現金／LINE Pay -->
                             <div class="mt-3 flex gap-2" @click.stop>
                                 <button @click.stop.prevent="deleteOrder(order)" class="w-11 min-h-[44px] rounded-full bg-white border border-red-200 text-red-500 flex items-center justify-center flex-shrink-0 active:scale-95" title="取消整單"><span class="material-icons-round text-base">delete_outline</span></button>
-                                <button v-if="order.trackingToken" @click.stop="openOrderTrackingQr(order)" class="w-11 min-h-[44px] rounded-full bg-white border border-stone-200 text-stone-500 flex items-center justify-center flex-shrink-0 active:scale-95" title="顯示訂單追蹤 QR Code"><span class="material-icons-round text-base">qr_code_2</span></button>
+                                <button @click.stop="openOrderTrackingQr(order)" class="w-11 min-h-[44px] rounded-full bg-white border border-stone-200 text-stone-500 flex items-center justify-center flex-shrink-0 active:scale-95" title="顯示訂單追蹤 QR Code"><span class="material-icons-round text-base">qr_code_2</span></button>
                                 <button v-if="isToday && !order.isAddon" @click.stop="openPosAddon(order)" class="min-h-[44px] px-3 rounded-full bg-white border border-stone-300 text-stone-700 text-xs font-bold flex items-center justify-center gap-0.5 flex-shrink-0 active:scale-95" title="幫這張單加點（產生加點單到待結帳，收款後併單）"><span class="material-icons-round text-base">add_circle</span>加點</button>
                                 <button v-if="isToday" @click="order.isAddon ? openAddonMergePrompt(order, '現金') : updateStatus(order, 'paid', '現金')" class="flex-1 py-2 rounded-full text-xs font-bold bg-stone-200 text-stone-700 active:scale-95 transition-all flex items-center justify-center gap-1 shadow-sm">
                                     <span class="material-icons-round text-sm text-stone-500">payments</span>
@@ -261,10 +263,10 @@
                                 已整單取消，待退款完成前暫停出餐。
                             </div>
                             <div v-if="order.status === 'cancel_requested'" class="mb-2 p-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800 font-bold">
-                                顧客已提出取消申請，請先確認取消或駁回，再繼續製作。
+                                顧客已提出取消申請，請先確認取消或不取消，再繼續製作。
                                 <div class="flex gap-2 mt-2" @click.stop>
                                     <button @click="approveCancellation(order)" class="flex-1 py-1.5 rounded-full bg-red-600 text-white">確認取消</button>
-                                    <button @click="rejectCancellation(order)" class="flex-1 py-1.5 rounded-full bg-white border border-amber-300 text-amber-800">駁回申請</button>
+                                    <button @click="rejectCancellation(order)" class="flex-1 py-1.5 rounded-full bg-white border border-amber-300 text-amber-800">不取消</button>
                                 </div>
                             </div>
                             <div class="space-y-0.5">
@@ -353,7 +355,7 @@
                             </div>
                             <div class="mt-2 pt-2 border-t border-red-100 flex gap-2" @click.stop>
                                 <button v-if="!order.cancelAllRequested" @click.stop.prevent="deleteOrder(order)" class="w-11 min-h-[44px] rounded-full bg-white border border-red-200 text-red-500 flex items-center justify-center flex-shrink-0 active:scale-95" title="取消整單"><span class="material-icons-round text-base">delete_outline</span></button>
-                                <button v-if="order.trackingToken" @click.stop="openOrderTrackingQr(order)" class="w-11 min-h-[44px] rounded-full bg-white border border-stone-200 text-stone-500 flex items-center justify-center flex-shrink-0 active:scale-95" title="顯示訂單追蹤 QR Code"><span class="material-icons-round text-base">qr_code_2</span></button>
+                                <button @click.stop="openOrderTrackingQr(order)" class="w-11 min-h-[44px] rounded-full bg-white border border-stone-200 text-stone-500 flex items-center justify-center flex-shrink-0 active:scale-95" title="顯示訂單追蹤 QR Code"><span class="material-icons-round text-base">qr_code_2</span></button>
                                 <button v-if="isToday && !order.cancelAllRequested && order.status !== 'cancel_requested'" @click.stop="openPosAddon(order)" class="min-h-[44px] px-3 rounded-full bg-white border border-stone-300 text-stone-700 text-xs font-bold flex items-center justify-center gap-0.5 flex-shrink-0 active:scale-95" title="幫這張單加點（產生加點單到待結帳，收款後併單）"><span class="material-icons-round text-base">add_circle</span>加點</button>
                                 <button v-if="isToday"
                                     @click.stop.prevent="updateStatus(order, 'done')"
@@ -361,7 +363,7 @@
                                     :disabled="!canCompleteOrder(order)"
                                     :class="!canCompleteOrder(order) ? 'opacity-40 cursor-not-allowed' : ''">
                                     <span class="material-icons-round text-base">campaign</span>
-                                    {{ getPendingRefundAmount(order) > 0 ? '退款尚未完成，暫不可出餐結案' : (order.status === 'cancel_requested' ? '請先處理取消申請' : '叫號') }}
+                                    {{ getPendingRefundAmount(order) > 0 ? '退款尚未完成，暫不可出餐完成' : (order.status === 'cancel_requested' ? '請先處理取消申請' : '叫號') }}
                                 </button>
                             </div>
                         </div>
@@ -542,7 +544,7 @@
                                     <div v-if="posOrderType === 'scheduled'" class="mt-3">
                                         <label class="block text-xs font-bold text-stone-500 mb-1">預定取餐時間（只提供整點／半點）</label>
                                         <select v-model="posScheduledTime" class="w-full bg-stone-50 border border-stone-200 rounded-lg p-3 text-sm font-bold outline-none focus:border-primary"><option v-for="slot in scheduledTimeSlotOptions" :key="'pos-'+slot" :value="slot">{{ slot }}</option></select>
-                                        <p class="text-[10px] text-stone-400 mt-1">沿用預定時段容量（每 30 分鐘上限 {{ Number(scheduledCapacitySettings.portionsPerSlot) || 0 }} 份，0 為不限），取餐時間鎖定後不會被一般訂單調整影響。</p>
+                                        <p class="text-[10px] text-stone-400 mt-1">沿用預定時段容量（每 30 分鐘上限 {{ Number(scheduledCapacitySettings.portionsPerSlot) || 0 }} 份，0 為不限），取餐時間固定後不會被一般訂單調整影響。</p>
                                     </div>
                                 </div>
 
@@ -643,9 +645,9 @@
                             <label class="flex items-center justify-between gap-3 p-3 rounded-lg bg-stone-50 border border-stone-100"><div><p class="text-sm font-bold text-stone-700">前台顯示預估等候時間</p><p class="text-[10px] text-stone-400">開啟後，首頁與訂單追蹤頁會顯示等候時間</p></div><input type="checkbox" v-model="waitSettings.showEstimatedWait" @change="saveWaitSettings" class="w-5 h-5 accent-primary"></label><p v-if="waitSettingsSaveState" class="text-[10px] font-bold text-emerald-700">{{ waitSettingsSaveState }}</p>
                             <div><label class="block text-xs font-bold text-stone-500 mb-1">預估等候時間（分鐘）</label><div class="flex items-center gap-2"><button type="button" @click="waitSettings.estimatedWaitMinutes = Math.max(0, Number(waitSettings.estimatedWaitMinutes || 0) - 5); saveWaitSettings()" class="w-12 h-11 rounded-full border border-stone-200 bg-stone-50 font-bold text-lg">−5</button><input type="number" min="0" max="600" step="5" inputmode="numeric" v-model.number="waitSettings.estimatedWaitMinutes" @change="saveWaitSettings" class="min-w-0 flex-1 bg-stone-50 border border-stone-200 rounded-lg p-2.5 text-sm font-bold text-center outline-none focus:border-primary"><button type="button" @click="waitSettings.estimatedWaitMinutes = Math.min(600, Number(waitSettings.estimatedWaitMinutes || 0) + 5); saveWaitSettings()" class="w-12 h-11 rounded-full border border-stone-200 bg-stone-50 font-bold text-lg">+5</button></div></div>
                             <div class="p-3 rounded-lg bg-stone-50 border border-stone-100 space-y-2">
-                                <p class="text-xs font-bold text-stone-600">調整時套用範圍</p>
+                                <p class="text-xs font-bold text-stone-600">調整範圍</p>
                                 <label class="flex items-start gap-2 text-xs text-stone-600"><input type="radio" name="waitApplyScope" value="future" v-model="waitApplyScope" class="mt-0.5 accent-primary"><span><b>只影響新訂單</b><span class="block text-[10px] text-stone-400">已成立的訂單時間維持不變（建議）</span></span></label>
-                                <label class="flex items-start gap-2 text-xs text-stone-600"><input type="radio" name="waitApplyScope" value="active" v-model="waitApplyScope" class="mt-0.5 accent-primary"><span><b>同步調整目前未完成訂單</b><span class="block text-[10px] text-stone-400">調整待結帳及製作中的一般訂單；預定單與已完成訂單不變</span></span></label>
+                                <label class="flex items-start gap-2 text-xs text-stone-600"><input type="radio" name="waitApplyScope" value="active" v-model="waitApplyScope" class="mt-0.5 accent-primary"><span><b>一起調整目前未完成訂單</b><span class="block text-[10px] text-stone-400">調整待結帳及製作中的一般訂單；預定單與已完成訂單不變</span></span></label>
                             </div>
                         </div>
                     </section>
@@ -673,7 +675,7 @@
                             <div>
                                 <label class="block text-xs font-bold text-stone-500 mb-1">店鋪名稱</label>
                                 <input type="text" v-model="brandSettings.name" maxlength="20" placeholder="輸入店鋪名稱..." class="w-full bg-stone-50 border border-stone-200 rounded-lg p-2.5 text-sm outline-none focus:border-primary">
-                                <p class="text-[10px] text-stone-400 mt-1">儲存時會同步更新店鋪名稱，不需要再另外修改。</p>
+                                <p class="text-[10px] text-stone-400 mt-1">儲存時會儲存店鋪名稱，不需要再另外修改。</p>
                             </div>
                             <div>
                                 <label class="block text-xs font-bold text-stone-500 mb-2">商店主色系</label>
@@ -716,13 +718,13 @@
         <header @click="isMenuNoticeOpen = !isMenuNoticeOpen" class="p-3 flex justify-between items-center cursor-pointer transition-colors">
             <div class="flex items-center gap-2 text-yellow-800">
                 <span class="material-icons-round text-yellow-500 text-base">warning</span>
-                <span class="font-bold text-xs">公版選項使用防呆提醒</span>
+                <span class="font-bold text-xs">共用選項使用防呆提醒</span>
             </div>
             <span class="material-icons-round text-yellow-500 transition-transform text-sm" :class="isMenuNoticeOpen ? 'rotate-180' : ''">expand_more</span>
         </header>
         <div v-show="isMenuNoticeOpen" class="px-3 pb-3 pt-1 text-xs text-yellow-800 leading-relaxed border-t border-yellow-100/50">
             <ul class="list-disc pl-6 space-y-1 text-[11px]">
-                <li><span class="font-bold">打勾套用：</span>隨公版同步更新價格與選項。</li>
+                <li><span class="font-bold">打勾使用：</span>價格和選項會跟共用的一起改。</li>
                 <li><span class="font-bold">匯入專屬：</span>脫離連動可獨立修改，且系統會<b>自動取消打勾</b>以防重複出現！</li>
             </ul>
         </div>
@@ -810,7 +812,7 @@
 
             <div v-show="!isMenuCompactMode" class="space-y-2 mt-2">
                 <div class="mt-2 pt-2 border-t border-stone-100 border-dashed">
-                    <p class="text-[10px] font-bold text-stone-400 mb-1">公版調味群組 (選擇套用或匯入)：</p>
+                    <p class="text-[10px] font-bold text-stone-400 mb-1">共用調味群組（選一個來用，或變成專用的）：</p>
                     <div v-if="sharedOptionGroups.length > 0" class="space-y-2 mb-3">
                         <div v-for="sg in sharedOptionGroups" :key="sg.id" class="flex items-center justify-between bg-stone-50 border border-stone-200 px-2 py-1.5 rounded-lg">
                             <label class="flex items-center gap-1.5 text-xs cursor-pointer flex-1">
@@ -822,7 +824,7 @@
                             </button>
                         </div>
                     </div>
-                    <p v-else class="text-[10px] text-stone-400 mb-3 bg-stone-50 p-1.5 rounded-lg border border-stone-200 border-dashed">尚無公版群組，請至「分類與調味」新增</p>
+                    <p v-else class="text-[10px] text-stone-400 mb-3 bg-stone-50 p-1.5 rounded-lg border border-stone-200 border-dashed">尚無共用選項群組，請至「分類與調味」新增</p>
 
                     <div class="flex justify-between items-center mb-2 pt-2 border-t border-stone-100 border-dashed">
                         <span class="text-[10px] font-bold text-stone-400">自訂專屬群組 (獨立修改)</span>
@@ -895,13 +897,13 @@
     <section class="bg-white rounded-xl shadow-sm border border-stone-200 overflow-hidden">
         <header @click="activeCategoryTab = activeCategoryTab === 'shared' ? '' : 'shared'" class="p-4 bg-stone-50 flex justify-between items-center cursor-pointer transition-colors">
             <h3 class="font-bold text-stone-800 flex items-center gap-2">
-                <span class="material-icons-round text-stone-500">style</span> 共用選項庫 (公版配料)
+                <span class="material-icons-round text-stone-500">style</span> 共用選項庫 (共用配料)
             </h3>
             <span class="material-icons-round text-stone-400 transition-transform" :class="activeCategoryTab === 'shared' ? 'rotate-180' : ''">expand_more</span>
         </header>
         
         <div v-show="activeCategoryTab === 'shared'" class="p-4 border-t border-stone-100">
-            <p class="text-[11px] text-stone-400 mb-3">在此建立調味群組，可供菜單一鍵套用或匯入。</p>
+            <p class="text-[11px] text-stone-400 mb-3">在這裡建立調味群組，菜單可以直接選來用，或變成專用的。</p>
             <div class="space-y-3">
                 <article v-for="(sg, sIdx) in sharedOptionGroups" :key="sg.id" class="bg-white rounded-xl border border-stone-200 overflow-hidden">
                     <header @click="sg.isExpanded = !sg.isExpanded" class="bg-stone-50 p-3 flex justify-between items-center cursor-pointer transition-colors border-b border-stone-100">
@@ -932,7 +934,7 @@
                         </div>
                     </div>
                 </article>
-                <button @click="addSharedGroup" class="w-full py-3 border-2 border-dashed border-stone-300 text-stone-500 rounded-full font-bold flex items-center justify-center gap-1"><span class="material-icons-round">add</span> 新增公版群組</button>
+                <button @click="addSharedGroup" class="w-full py-3 border-2 border-dashed border-stone-300 text-stone-500 rounded-full font-bold flex items-center justify-center gap-1"><span class="material-icons-round">add</span> 新增共用選項群組</button>
             </div>
         </div>
     </section>
@@ -1072,7 +1074,7 @@
         <footer class="absolute bottom-0 left-0 right-0 p-4 bg-white border-t border-stone-100 flex justify-center shadow-lg">
             <button @click="saveFrontEndSettings" :disabled="!isConnected" :class="!isConnected ? 'opacity-50 grayscale cursor-not-allowed' : 'active:scale-95'" class="w-full max-w-md bg-stone-800 text-white py-3 rounded-full font-bold text-base flex items-center justify-center gap-2 transition-all">
     <span class="material-icons-round text-sm">cloud_upload</span> 
-    {{ isConnected ? '同步更新至前台' : '連線中斷，暫時無法更新' }}
+    {{ isConnected ? '儲存至前台' : '連線中斷，暫時無法更新' }}
 </button>
         </footer>
     </div>
@@ -1159,15 +1161,15 @@
                 </section>
                 
                 <section class="pt-4 border-t border-stone-100 space-y-2">
-                    <h4 class="text-sm font-bold text-stone-700">每月封存紀錄</h4>
-                    <p class="text-[10px] text-stone-400">每月第一次開後台時，上個月的訂單會自動封存並下載 Excel 報表，資料移到封存區保留。</p>
+                    <h4 class="text-sm font-bold text-stone-700">每月存檔紀錄</h4>
+                    <p class="text-[10px] text-stone-400">每月第一次開後台時，上個月的訂單會自動存檔並下載 Excel 報表，資料移到存檔區保留。</p>
                     <div v-if="monthlyArchives.length" class="space-y-2">
                         <div v-for="arc in monthlyArchives" :key="arc.month" class="flex items-center justify-between rounded-lg border border-stone-100 bg-stone-50 p-2.5">
-                            <div><p class="text-xs font-bold text-stone-700">{{ arc.month }}・{{ arc.orderCount }} 筆</p><p v-if="arc.archivedAt" class="text-[10px] text-stone-400 mt-0.5">封存於 {{ formatRecordTime(arc.archivedAt) }}</p></div>
+                            <div><p class="text-xs font-bold text-stone-700">{{ arc.month }}・{{ arc.orderCount }} 筆</p><p v-if="arc.archivedAt" class="text-[10px] text-stone-400 mt-0.5">存檔於 {{ formatRecordTime(arc.archivedAt) }}</p></div>
                             <button @click="downloadArchivedMonthReport(arc.month)" class="px-3 py-1.5 rounded-full bg-white border border-stone-200 text-xs font-bold text-stone-600">下載 Excel</button>
                         </div>
                     </div>
-                    <p v-else class="text-center text-xs text-stone-400 py-3">還沒有封存紀錄</p>
+                    <p v-else class="text-center text-xs text-stone-400 py-3">還沒有存檔紀錄</p>
                 </section>
 
                 <div class="pt-4 border-t border-stone-100 space-y-3">
@@ -1218,10 +1220,10 @@
             <div class="p-3 overflow-y-auto space-y-2">
                 <div v-if="!scheduledOrders.length" class="text-center py-10 text-sm text-stone-400">目前沒有待製作的預定單</div>
                 <article v-for="order in scheduledOrders" :key="'scheduled-modal-'+order.key" class="bg-amber-50/60 rounded-xl border border-amber-100 p-3 space-y-2">
-                    <div class="flex justify-between items-center"><b class="text-base text-stone-800">#{{ order.number }}</b><div class="flex items-center gap-1"><button @click.stop="showScheduledOrdersModal=false; openPosAddon(order)" class="flex items-center gap-0.5 px-2 py-1.5 rounded-full bg-white border border-amber-200 text-amber-800 text-[10px] font-bold" title="幫這張預定單加點"><span class="material-icons-round text-sm">add_circle</span>加點</button><button v-if="order.trackingToken" @click.stop="openOrderTrackingQr(order)" class="p-1.5 rounded-full bg-white border border-amber-200 text-amber-800" title="顯示訂單追蹤 QR Code"><span class="material-icons-round text-sm">qr_code_2</span></button><span class="text-xs font-bold text-amber-800">取餐 {{ formatPickupTime(order.estimatedPickupAt) }}</span></div></div>
+                    <div class="flex justify-between items-center"><b class="text-base text-stone-800">#{{ order.number }}</b><div class="flex items-center gap-1"><button @click.stop="showScheduledOrdersModal=false; openPosAddon(order)" class="flex items-center gap-0.5 px-2 py-1.5 rounded-full bg-white border border-amber-200 text-amber-800 text-[10px] font-bold" title="幫這張預定單加點"><span class="material-icons-round text-sm">add_circle</span>加點</button><button @click.stop="openOrderTrackingQr(order)" class="p-1.5 rounded-full bg-white border border-amber-200 text-amber-800" title="顯示訂單追蹤 QR Code"><span class="material-icons-round text-sm">qr_code_2</span></button><span class="text-xs font-bold text-amber-800">取餐 {{ formatPickupTime(order.estimatedPickupAt) }}</span></div></div>
                     <p class="text-[11px] text-stone-600">{{ (order.items || []).map(item => `${item.name} ×${getRemainingItemQty(item)}`).filter(Boolean).join('、') }}</p>
                     <p class="text-[10px] text-stone-400">預計開始製作：{{ formatPickupTime(order.prepStartAt) }}</p>
-                    <div v-if="order.status === 'cancel_requested'" class="flex gap-2"><button @click="approveCancellation(order)" class="flex-1 min-h-[40px] rounded-full bg-red-600 text-white text-xs font-bold">確認取消</button><button @click="rejectCancellation(order)" class="flex-1 min-h-[40px] rounded-full bg-stone-100 border border-stone-200 text-stone-700 text-xs font-bold">駁回申請</button></div>
+                    <div v-if="order.status === 'cancel_requested'" class="flex gap-2"><button @click="approveCancellation(order)" class="flex-1 min-h-[40px] rounded-full bg-red-600 text-white text-xs font-bold">確認取消</button><button @click="rejectCancellation(order)" class="flex-1 min-h-[40px] rounded-full bg-stone-100 border border-stone-200 text-stone-700 text-xs font-bold">不取消</button></div>
                     <button v-else @click="promoteScheduledOrder(order, true); showScheduledOrdersModal=false" class="w-full min-h-[40px] rounded-full bg-amber-700 text-white text-xs font-bold">加入製作排隊</button>
                 </article>
             </div>
@@ -1244,13 +1246,13 @@
 
     <div v-if="showBatchPickupModal" class="fixed inset-0 bg-black/60 z-[96] flex items-end sm:items-center justify-center p-3" @click.self="showBatchPickupModal=false">
         <section class="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden">
-            <header class="p-4 bg-stone-800 text-white flex items-center justify-between"><div><h3 class="font-bold">批次調整預計取餐時間</h3><p class="text-xs text-stone-300 mt-1">只調整未鎖定的一般訂單</p></div><button @click="showBatchPickupModal=false" class="w-9 h-9 rounded-full bg-white/10"><span class="material-icons-round">close</span></button></header>
+            <header class="p-4 bg-stone-800 text-white flex items-center justify-between"><div><h3 class="font-bold">批次調整預計取餐時間</h3><p class="text-xs text-stone-300 mt-1">只調整沒固定時間的一般訂單</p></div><button @click="showBatchPickupModal=false" class="w-9 h-9 rounded-full bg-white/10"><span class="material-icons-round">close</span></button></header>
             <div class="p-4 space-y-3">
                 <div class="grid grid-cols-2 gap-2"><button @click="batchPickupMode='shift'" class="py-2 rounded-full border text-sm font-bold" :class="batchPickupMode==='shift' ? 'bg-primary text-white border-primary' : 'bg-stone-50 text-stone-600 border-stone-200'">提前／延後分鐘數</button><button @click="batchPickupMode='set'" class="py-2 rounded-full border text-sm font-bold" :class="batchPickupMode==='set' ? 'bg-primary text-white border-primary' : 'bg-stone-50 text-stone-600 border-stone-200'">統一設定時間</button></div>
                 <div v-if="batchPickupMode==='shift'"><label class="block text-xs text-stone-500 font-bold mb-1">分鐘數（正數延後時間、負數提前時間）</label><div class="flex items-center gap-2"><button type="button" @click="batchPickupMinutes = Number(batchPickupMinutes || 0) - 5" class="w-12 h-11 rounded-full border border-stone-200 bg-stone-50 font-bold">−5</button><input type="number" step="5" inputmode="numeric" v-model.number="batchPickupMinutes" class="min-w-0 flex-1 border border-stone-200 bg-stone-50 rounded-lg p-3 text-sm text-center"><button type="button" @click="batchPickupMinutes = Number(batchPickupMinutes || 0) + 5" class="w-12 h-11 rounded-full border border-stone-200 bg-stone-50 font-bold">+5</button></div></div>
                 <div v-else><label class="block text-xs text-stone-500 font-bold mb-1">統一預計取餐時間</label><input type="time" v-model="batchPickupTime" class="w-full border border-stone-200 bg-stone-50 rounded-lg p-3 text-sm"></div>
-                <p class="text-[10px] text-stone-400">已鎖定的預定單不會被修改，也不會列入衝突判斷；只檢查一般訂單之間的取餐時間順序。</p>
-                <div class="flex gap-2"><button @click="showBatchPickupModal=false" class="flex-1 py-2.5 rounded-full border border-stone-200 text-stone-600 text-sm font-bold">取消</button><button @click="applyBatchPickupAdjustment" class="flex-1 py-2.5 rounded-full bg-primary text-white text-sm font-bold">套用調整</button></div>
+                <p class="text-[10px] text-stone-400">已固定的預定單不會被修改，也不會列入順序檢查；只檢查一般訂單之間的取餐時間順序。</p>
+                <div class="flex gap-2"><button @click="showBatchPickupModal=false" class="flex-1 py-2.5 rounded-full border border-stone-200 text-stone-600 text-sm font-bold">取消</button><button @click="applyBatchPickupAdjustment" class="flex-1 py-2.5 rounded-full bg-primary text-white text-sm font-bold">確定調整</button></div>
             </div>
         </section>
     </div>
@@ -1258,7 +1260,7 @@
     <div v-if="showArchiveDownloadModal" class="fixed inset-0 bg-black/60 z-[95] flex items-end sm:items-center justify-center p-3" @click.self="showArchiveDownloadModal=false">
         <section class="w-full max-w-sm bg-white rounded-2xl shadow-2xl overflow-hidden">
             <header class="p-4 bg-stone-800 text-white">
-                <h3 class="font-bold">上個月已自動封存</h3>
+                <h3 class="font-bold">上個月已自動存檔</h3>
                 <p class="text-xs text-stone-300 mt-1">點一下載 Excel，存進手機裡</p>
             </header>
             <div class="p-4 space-y-2">
@@ -1267,7 +1269,7 @@
                     <button @click="downloadArchivedMonthReport(arc.month)" class="px-4 py-2 rounded-full bg-primary text-white text-xs font-bold">下載 Excel</button>
                 </div>
                 <button @click="showArchiveDownloadModal=false" class="w-full py-2.5 rounded-full bg-stone-100 text-stone-600 text-sm font-bold">知道了</button>
-                <p class="text-[10px] text-stone-400 text-center">以後也可以在報表的「每月封存紀錄」裡再下載。</p>
+                <p class="text-[10px] text-stone-400 text-center">以後也可以在報表的「每月存檔紀錄」裡再下載。</p>
             </div>
         </section>
     </div>
@@ -1308,7 +1310,7 @@
             <select v-if="addonMergeParent.isScheduledOrder || addonMergeParent.pickupTimeLocked" v-model="addonDelaySelectedTime" class="w-full min-w-0 max-w-full bg-stone-50 border border-stone-200 rounded-lg px-2 py-2.5 text-sm font-bold"><option v-for="slot in scheduledTimeSelectOptions(addonMergeParent)" :key="slot" :value="slot">{{ slot }}</option></select>
             <input v-else v-model="addonDelaySelectedTime" type="time" step="60" class="block w-full min-w-0 max-w-full box-border appearance-none bg-stone-50 border border-stone-200 rounded-lg px-1.5 py-2.5 text-sm font-bold" style="width:100%;max-width:100%;min-width:0;box-sizing:border-box;-webkit-appearance:none;appearance:none">
             <p v-if="addonMergeParent.isScheduledOrder || addonMergeParent.pickupTimeLocked" class="text-[11px] text-amber-700 mt-2">預定單只能選整點／半點，改時間會檢查該時段容量，額滿會維持原時間。</p>
-            <p v-else class="text-[11px] text-stone-400 mt-2">一般訂單改時間後，後面未鎖定的一般訂單會跟著往後順延（跟在製作中手動改時間一樣）。</p>
+            <p v-else class="text-[11px] text-stone-400 mt-2">一般訂單改時間後，後面沒固定時間的一般訂單會跟著往後順延（跟在製作中手動改時間一樣）。</p>
             <div class="flex gap-2 mt-4">
                 <button @click="cancelAddonDelayPicker" class="flex-1 py-2.5 rounded-full border border-stone-200 text-stone-600 text-sm font-bold">返回</button>
                 <button @click="confirmAddonDelayPicker" :disabled="addonDelayMerging" class="flex-1 py-2.5 rounded-full bg-primary text-white text-sm font-bold" :class="addonDelayMerging ? 'opacity-50' : ''">確認延後並併單</button>
@@ -2143,10 +2145,10 @@ const deleteLibraryImage = async (image) => {
 };
 
 const saveFrontEndSettings = async () => {
-    if (!isMenuLoaded.value) { alert('菜單資料仍在載入，請稍候再同步，避免覆蓋既有商品。'); return; }
+    if (!isMenuLoaded.value) { alert('菜單還在載入，等一下再儲存，避免蓋掉原本的商品。'); return; }
     const cleanShopName = String(brandSettings.value.name || '').trim().slice(0, 20);
     if (!cleanShopName) {
-        alert('請先填寫店鋪名稱，再同步更新。');
+        alert('請先填寫店鋪名稱，再儲存。');
         frontTab.value = 'brand';
         return;
     }
@@ -2178,7 +2180,7 @@ const saveFrontEndSettings = async () => {
     const nextWaitMinutes = Math.max(0, Math.min(600, Math.floor(Number(waitSettings.value.estimatedWaitMinutes) || 0)));
     const previousWaitMinutes = Number(savedWaitMinutes.value) || 0;
 
-    // 品牌名稱是唯一管理入口：同步更新單店品牌資料。
+    // 品牌名稱是唯一管理入口：儲存單店品牌資料。
     const updates = {
         brandInfo: JSON.parse(JSON.stringify(brandSettings.value)),
         menuCategories: JSON.parse(JSON.stringify(menuCategories.value)),
@@ -2231,13 +2233,13 @@ const saveFrontEndSettings = async () => {
                 return item;
             });
         });
-        if (!menuSaveResult.committed) throw new Error('菜單或庫存資料在同步期間有變動，為避免覆蓋最新庫存，請重新同步後再試。');
+        if (!menuSaveResult.committed) throw new Error('菜單或庫存剛剛被改過，為了避免蓋掉最新庫存，請重新儲存一次。');
         menuSaveCommitted = true;
         await update(rawDbRef(db), updates);
         const activeOrders = allOrders.value.filter(order => !order.isAddon && ['pending', 'paid', 'cancel_requested'].includes(order.status) && !order.pickupTimeLocked && !order.isScheduledOrder && !order.scheduledWasPromoted);
         const hasMissingPickupTimes = activeOrders.some(order => !Number(order.estimatedPickupAt));
         const shouldApplyToActive = waitApplyScope.value === 'active' && (nextWaitMinutes !== previousWaitMinutes || hasMissingPickupTimes);
-        if (shouldApplyToActive && activeOrders.length && !confirm(`即將同步調整 ${activeOrders.length} 筆未完成的一般訂單的預計取餐時間（預定單不受影響）。確定套用嗎？`)) {
+        if (shouldApplyToActive && activeOrders.length && !confirm(`會一起調整 ${activeOrders.length} 張還沒完成的一般訂單取餐時間（預定單不受影響）。確定嗎？`)) {
             // 設定仍會儲存，新等候時間只套用於之後成立的訂單。
         } else if (shouldApplyToActive && (nextWaitMinutes !== previousWaitMinutes || hasMissingPickupTimes)) {
             const recalculations = await Promise.allSettled(activeOrders.map(async order => {
@@ -2255,22 +2257,22 @@ const saveFrontEndSettings = async () => {
                 });
                 return result.committed;
             }));
-            if (recalculations.some(result => result.status !== 'fulfilled' || result.value !== true)) alert('全店等候時間已更新，但部分訂單時間未能同步調整，請檢查鎖定狀態及網路。');
+            if (recalculations.some(result => result.status !== 'fulfilled' || result.value !== true)) alert('等候時間已更新，但有些訂單的時間沒跟著改，請檢查固定時間的訂單和網路。');
             try {
                 const latestOrders = await get(dbRef(db, 'orders'));
                 const latestData = latestOrders.val() || {};
                 const ordered = Object.entries(latestData).map(([key, value]) => ({ ...value, key })).filter(order => !order.isAddon && !order.pickupTimeLocked && order.isScheduledOrder !== true && ['pending','paid','cancel_requested'].includes(order.status)).sort((a,b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
                 let previousEta = 0;
                 const hasConflict = ordered.some(order => { const eta = Number(order.estimatedPickupAt) || 0; const conflict = !!previousEta && !!eta && eta < previousEta; if (eta) previousEta = eta; return conflict; });
-                if (hasConflict) alert('等候時間已更新，但部分一般訂單之間的取餐時間順序產生衝突，請人工檢查。');
+                if (hasConflict) alert('等候時間已更新，但有些訂單的取餐順序會亂掉，請自己檢查一下。');
             } catch (orderCheckError) { console.warn('檢查預定單時間順序失敗：', orderCheckError); }
         }
         savedWaitMinutes.value = nextWaitMinutes;
         shopName.value = cleanShopName;
-        alert('前台設定已同步更新！');
+        alert('設定已儲存！');
     } catch (error) {
         console.error('同步前台設定失敗', error);
-        alert((menuSaveCommitted ? '菜單及庫存已同步，但其他前台設定未能完成同步：' : '同步失敗：') + (error?.message || '請檢查網路連線與 Firebase 權限'));
+        alert((menuSaveCommitted ? '菜單和庫存已儲存，但其他設定沒存成功：' : '儲存失敗：') + (error?.message || '請檢查網路連線與 Firebase 權限'));
     }
 };
 
@@ -2441,7 +2443,7 @@ const salesReport = computed(() => {
             watch([savedPrepAlertRules, prepAlertCounts], () => { evaluatePrepAlerts(); }, { deep: true });
 
             const buildReportWorkbook = ({ title, totalOrders, revenue, cash, linePay, sales, orders, cancelled, refunds }) => {
-                // 一個 Excel 檔、四頁：銷售統計、訂單明細、取消、退款。每日報表與每月封存共用。
+                // 一個 Excel 檔、四頁：銷售統計、訂單明細、取消、退款。每日報表與每月存檔共用。
                 const wb = XLSX.utils.book_new();
                 const statsRows = [
                     ['報表', title],
@@ -2593,7 +2595,7 @@ const salesReport = computed(() => {
                     const snap = await get(dbRef(db, `monthlyArchives/${monthKey}/orders`));
                     const data = snap.val() || {};
                     const orders = Object.keys(data).map(key => ({ ...data[key], key }));
-                    if (!orders.length) { alert(`${monthKey} 沒有封存訂單。`); return; }
+                    if (!orders.length) { alert(`${monthKey} 沒有存檔的訂單。`); return; }
                     const totals = monthTotals(orders);
                     const wb = buildReportWorkbook({
                         title: monthKey,
@@ -2607,10 +2609,10 @@ const salesReport = computed(() => {
                         refunds: collectRefundEntries(orders),
                     });
                     await downloadWorkbook(wb, `市集銷售總表_${monthKey}.xlsx`);
-                } catch (error) { alert('下載封存報表失敗：' + (error?.message || error)); }
+                } catch (error) { alert('下載存檔報表失敗：' + (error?.message || error)); }
             };
             const checkMonthlyArchive = async () => {
-                // 每月第一次開後台時自動封存：上個月的訂單先出 Excel、再搬到封存區保留，不問、不刪資料。
+                // 每月第一次開後台時自動存檔：上個月的訂單先出 Excel、再搬到存檔區保留，不問、不刪資料。
                 if (monthlyArchiveChecked || !isOrdersLoaded.value) return;
                 monthlyArchiveChecked = true;
                 try {
@@ -2645,7 +2647,7 @@ const salesReport = computed(() => {
                         archiveDownloadMonths.value = [...archiveDownloadMonths.value.filter(a => a.month !== monthKey), { month: monthKey, orderCount: orders.length }];
                         showArchiveDownloadModal.value = true;
                     }
-                } catch (error) { console.error('每月自動封存失敗：', error); }
+                } catch (error) { console.error('每月自動存檔失敗：', error); }
             };
 
             const posCartCount = computed(() => Object.values(posCart.value).reduce((a, b) => a + (Number(b?.qty) || 0), 0));
@@ -2792,7 +2794,7 @@ const salesReport = computed(() => {
             // 店員收款後照現有流程併單（先收款再併單，錢跟品項綁在一起）。
             const openPosAddon = (order) => {
                 if (!order || order.isAddon) return;
-                if (!['pending', 'paid'].includes(order.status)) { alert('這筆訂單已叫號或已結案，不能加點，請重新下一張新單。'); return; }
+                if (!['pending', 'paid'].includes(order.status)) { alert('這筆訂單已叫號或已完成，不能加點，請重新下一張新單。'); return; }
                 if (order.cancelAllRequested || order.status === 'cancel_requested') { alert('這筆訂單正在取消處理中，不能加點。'); return; }
                 posAddonParent.value = { key: order.key, number: order.number };
                 posCart.value = {};
@@ -2811,7 +2813,7 @@ const salesReport = computed(() => {
                     const parentSnap = await get(dbRef(db, `orders/${parentInfo.key}`));
                     const parent = parentSnap.exists() ? parentSnap.val() : null;
                     if (!parent || !['pending', 'paid'].includes(parent.status) || parent.cancelAllRequested) {
-                        alert('主單狀態已變更（可能已叫號、取消或結案），加點單未建立，請重新確認訂單。');
+                        alert('主單狀態已變更（可能已叫號、取消或完成），加點單未建立，請重新確認訂單。');
                         return;
                     }
                     let currentWaitMinutes = Math.max(0, Number(waitSettings.value.estimatedWaitMinutes) || 0);
@@ -3064,7 +3066,7 @@ const salesReport = computed(() => {
                                     }
                                     return restoredMenu;
                                 });
-                                if (!rollback.committed) throw new Error('訂單未確認建立，庫存回補未完成，請先核對庫存及訂單紀錄。');
+                                if (!rollback.committed) throw new Error('訂單未確認建立，庫存還沒加回去，請先核對庫存及訂單紀錄。');
                             }
                             throw writeError;
                         }
@@ -3077,7 +3079,7 @@ const salesReport = computed(() => {
                         showPosTrackingQr.value = true;
                     } catch (qrError) {
                         console.warn('現場訂單 QR Code 產生失敗：', qrError);
-                        alert('訂單已成功建立，但 QR Code 產生失敗。請稍後從訂單紀錄重新處理追蹤資訊。');
+                        alert('訂單已建立，但 QR Code 沒產生成功。請從訂單卡片上的 QR 按鈕再試一次。');
                     }
                     posCart.value = {};
                     posPhoneSuffix.value = '';
@@ -3121,10 +3123,10 @@ const salesReport = computed(() => {
             const removeCategory = (idx) => { if(confirm('刪除此分類？')) menuCategories.value.splice(idx, 1); };
 
             const addSharedGroup = () => { sharedOptionGroups.value.push({ id: Date.now(), name: '', type: 'single', options: [], isExpanded: true }); };
-            const removeSharedGroup = (idx) => { if(confirm('刪除這個公版群組？')) sharedOptionGroups.value.splice(idx, 1); };
+            const removeSharedGroup = (idx) => { if(confirm('刪除這個共用選項群組？')) sharedOptionGroups.value.splice(idx, 1); };
             
             const importSharedGroup = (item, sg) => {
-                if(confirm(`確定要將「${sg.name || '未命名'}」匯入為專屬選項嗎？\n匯入後將脫離連動，且系統會自動取消上方的套用打勾。`)) {
+                if(confirm(`確定要把「${sg.name || '未命名'}」變成這道菜專用的選項嗎？\n變成專用之後，改共用選項就不會跟著變了，上方的打勾也會自動取消。`)) {
                     if (!item.optionGroups) item.optionGroups = [];
                     const newGroup = JSON.parse(JSON.stringify(sg));
                     newGroup.id = Date.now(); 
@@ -3360,7 +3362,7 @@ const removeMenuItem = (item) => {
                     if (hasStockBeenDeducted(freshOrder) && !freshOrder.stockRestored) {
                         stockItem = { ...previewItem, qty };
                         const stockOk = await adjustOrderStock({ items: [stockItem] }, 1);
-                        if (!stockOk) { alert('庫存回補失敗，餐點尚未取消。'); return; }
+                        if (!stockOk) { alert('把庫存加回去失敗，餐點尚未取消。'); return; }
                         stockRestored = true;
                     }
 
@@ -3567,7 +3569,7 @@ const removeMenuItem = (item) => {
                     if (!confirm(`請確認已透過${method}實際退還以下退款：
 ${itemSummary || '取消品項'}
 合計 $${amount.toLocaleString('zh-TW')}（${pendingGroup.length} 筆退款紀錄）。
-確認後這組退款將一併結案。`)) return;
+確認後這組退款將一併完成。`)) return;
 
                     const completedAt = Date.now();
                     const result = await runTransaction(dbRef(db, `orders/${order.key}`), current => {
@@ -3595,7 +3597,7 @@ ${itemSummary || '取消品項'}
                     }
                     if (result.snapshot?.val()?.status === 'cancelled') {
                         const latestOrder = { ...fresh, key: order.key };
-                        if (!await releaseScheduledSlotReservation(latestOrder)) alert('退款已完成，但預定時段容量未能釋放，請檢查該時段紀錄。');
+                        if (!await releaseScheduledSlotReservation(latestOrder)) alert('退款已完成，但預定名額沒有空出來，請稍後再試。');
                     }
                     delete refundMethodSelections.value[`${order.key}:${sourceMethod}`];
 
@@ -3680,9 +3682,9 @@ ${itemSummary || '取消品項'}
                     const freshSnap = await get(dbRef(db, `orders/${order.key}`));
                     const freshOrder = freshSnap.val();
                     if (!freshOrder || freshOrder.status !== 'paid') { alert('訂單狀態已變更，請重新確認。'); return; }
-                    if (getPendingRefundAmount(freshOrder) > 0) { alert('這筆訂單還有退款尚未完成，暫時不能叫號出餐或結案。'); return; }
+                    if (getPendingRefundAmount(freshOrder) > 0) { alert('這筆訂單還有退款尚未完成，暫時不能叫號。'); return; }
                     const pendingAddons = allOrders.value.filter(o => o.isAddon && o.parentKey === order.key && o.status === 'pending');
-                    if (pendingAddons.length && !confirm(`這張單還有 ${pendingAddons.length} 張加點單未付款（${pendingAddons.map(a => '$' + Number(a.total || 0).toLocaleString('zh-TW')).join('、')}），叫號後加點單不會再併入這張單，會變成一張獨立的新訂單重新排隊。確定要先叫號嗎？`)) return;
+                    if (pendingAddons.length && !confirm(`這張單還有 ${pendingAddons.length} 張加點單沒付錢（${pendingAddons.map(a => '$' + Number(a.total || 0).toLocaleString('zh-TW')).join('、')}）。現在叫號的話，加點會變成另一張新單重新排隊，確定要叫號嗎？`)) return;
                     const lock = await runTransaction(dbRef(db, `orders/${order.key}`), current => {
                         if (!current || current.status !== 'paid') return;
                         const pending = Array.isArray(current.refundRecords) ? current.refundRecords.some(r => r.status !== 'completed') : Number(current.refundDue || 0) > 0;
@@ -3691,7 +3693,7 @@ ${itemSummary || '取消品項'}
                         if (pending || (!main.length && !hasAddonItems)) return;
                         return { ...current, status: 'done', readyAt: Date.now() };
                     });
-                    if (!lock.committed) { alert('訂單尚有退款未完成，或沒有可出餐的餐點，無法結案。請重新確認。'); return; }
+                    if (!lock.committed) { alert('訂單尚有退款未完成，或沒有可出餐的餐點，這張單還不能完成。請重新確認。'); return; }
                     await set(dbRef(db, 'currentCallingNumber'), order.number);
                     return;
                 }
@@ -3764,7 +3766,7 @@ ${itemSummary || '取消品項'}
                     if (paymentLockAcquired) {
                         let stockRestored = false;
                         try { stockRestored = await adjustOrderStock(order, 1); } catch (restoreError) { console.error('退回庫存失敗：', restoreError); }
-                        try { await update(dbRef(db, `orders/${order.key}`), { paymentProcessing: false }); } catch (unlockError) { console.error('解除收款鎖定失敗：', unlockError); }
+                        try { await update(dbRef(db, `orders/${order.key}`), { paymentProcessing: false }); } catch (unlockError) { console.error('解除收款固定失敗：', unlockError); }
                         alert(stockRestored
                             ? `訂單 #${order.number} 收款未完成（寫入失敗），訂單仍在「待結帳」，庫存已退回。請確認網路後再按一次收款。`
                             : `訂單 #${order.number} 收款未完成（寫入失敗），且庫存未能自動退回。請確認網路後重新整理，並檢查此訂單商品的庫存數量。`);
@@ -3809,9 +3811,9 @@ ${itemSummary || '取消品項'}
                 if (order.status !== 'cancel_requested') return;
                 const shouldRestoreStock = hasStockBeenDeducted(order) && !order.stockRestored;
                 const amount = Math.max(0, Number(order.total) || 0);
-                if (!confirm(`確認整筆取消訂單 #${order.number}？${shouldRestoreStock ? '\n已扣庫存將一併回補。' : ''}\n待退款金額：$${amount.toLocaleString('zh-TW')}`)) return;
+                if (!confirm(`確認整張單取消訂單 #${order.number}？${shouldRestoreStock ? '\n已扣的庫存會一起加回去。' : ''}\n待退款金額：$${amount.toLocaleString('zh-TW')}`)) return;
                 try {
-                    if (shouldRestoreStock) { const ok = await adjustOrderStock(order, 1); if (!ok) { alert('庫存回補未完成，請稍後重試。'); return; } }
+                    if (shouldRestoreStock) { const ok = await adjustOrderStock(order, 1); if (!ok) { alert('庫存還沒加回去，請稍後重試。'); return; } }
                     const records = buildFullCancellationRefundRecords(order);
                     await update(dbRef(db), {
                         [`orders/${order.key}/status`]: 'paid', [`orders/${order.key}/cancelAllRequested`]: true,
@@ -3820,14 +3822,14 @@ ${itemSummary || '取消品項'}
                         [`orders/${order.key}/refundDue`]: amount
                     });
                     if (amount === 0) await update(dbRef(db, `orders/${order.key}`), { status:'cancelled', cancelledAt:Date.now() });
-                    if (!await releaseScheduledSlotReservation(order)) alert('取消已處理，但預定時段容量未能釋放，請檢查該時段紀錄。');
+                    if (!await releaseScheduledSlotReservation(order)) alert('取消已處理，但預定名額沒有空出來，請稍後再試。');
                     if (String(order.number) === String((await get(dbRef(db, 'currentCallingNumber'))).val())) await set(dbRef(db, 'currentCallingNumber'), null);
                 } catch (error) { alert('取消處理失敗：' + (error?.message || error)); }
             };
 
             const rejectCancellation = async (order) => {
                 if (order.status !== 'cancel_requested') return;
-                if (!confirm(`駁回訂單 #${order.number} 的取消申請，並恢復製作中狀態？`)) return;
+                if (!confirm(`不取消訂單 #${order.number} 的取消申請，並恢復製作中狀態？`)) return;
                 await update(dbRef(db), {
                     [`orders/${order.key}/status`]: 'paid',
                     [`orders/${order.key}/cancellationRejectedAt`]: serverTimestamp()
@@ -3835,10 +3837,10 @@ ${itemSummary || '取消品項'}
             };
 
             const archiveOrder = async (order) => {
-                if (order.status !== 'done' || getPendingRefundAmount(order) > 0) { alert('尚有退款未完成，無法結案。'); return; }
+                if (order.status !== 'done' || getPendingRefundAmount(order) > 0) { alert('尚有退款未完成，這張單還不能完成。'); return; }
                 if (!confirm(`確認 #${order.number} 已經取餐完成？`)) return;
                 await update(dbRef(db), { [`orders/${order.key}/status`]: 'archived', [`orders/${order.key}/archivedAt`]: serverTimestamp() });
-                if (!await releaseScheduledSlotReservation(order)) alert('訂單已結案，但預定時段容量未能釋放，請檢查該時段紀錄。');
+                if (!await releaseScheduledSlotReservation(order)) alert('訂單已完成，但預定名額沒有空出來，請稍後再試。');
                 const current = await get(dbRef(db, 'currentCallingNumber'));
                 if (String(current.val()) === String(order.number)) await set(dbRef(db, 'currentCallingNumber'), null);
             };
@@ -3855,9 +3857,9 @@ const deleteOrder = async (order) => {
     if (order.status === 'paid' || order.status === 'cancel_requested') {
         const shouldRestoreStock = hasStockBeenDeducted(order) && !order.stockRestored;
         const amount = Math.max(0, Number(order.total) || 0);
-        if (!confirm(`確認整筆取消訂單 #${order.number}？${shouldRestoreStock ? '\n已扣庫存將回補。' : ''}\n待退款金額：$${amount.toLocaleString('zh-TW')}`)) return;
+        if (!confirm(`確認整張單取消訂單 #${order.number}？${shouldRestoreStock ? '\n已扣的庫存會加回去。' : ''}\n待退款金額：$${amount.toLocaleString('zh-TW')}`)) return;
         try {
-            if (shouldRestoreStock) { const ok = await adjustOrderStock(order, 1); if (!ok) { alert('庫存回補失敗，訂單尚未取消。'); return; } }
+            if (shouldRestoreStock) { const ok = await adjustOrderStock(order, 1); if (!ok) { alert('把庫存加回去失敗，訂單尚未取消。'); return; } }
             const records = buildFullCancellationRefundRecords(order);
             await update(dbRef(db), {
                 [`orders/${order.key}/status`]: amount > 0 ? 'paid' : 'cancelled',
@@ -3869,11 +3871,11 @@ const deleteOrder = async (order) => {
                 [`orders/${order.key}/refundStatus`]: amount > 0 ? 'pending' : 'none',
                 [`orders/${order.key}/refundDue`]: amount
             });
-            if (!await releaseScheduledSlotReservation(order)) alert('取消已處理，但預定時段容量未能釋放，請檢查該時段紀錄。');
+            if (!await releaseScheduledSlotReservation(order)) alert('取消已處理，但預定名額沒有空出來，請稍後再試。');
         } catch (error) { alert('取消訂單失敗：' + (error?.message || error)); }
     } else if (order.status === 'pending') {
         if (confirm(`確定取消尚未付款的訂單 #${order.number}？\n未付款訂單取消後將直接移除，不列入營收。`)) {
-            if (!await releaseScheduledSlotReservation(order)) { alert('預定時段容量釋放失敗，暫不移除訂單。'); return; }
+            if (!await releaseScheduledSlotReservation(order)) { alert('預定名額更新失敗，暫不移除訂單。'); return; }
             await remove(dbRef(db, `orders/${order.key}`));
         }
     }
@@ -3944,7 +3946,7 @@ const saveOrderPickupTime = async (order, value) => {
     const active = wasScheduled ? [] : allOrders.value.filter(item => !item.isAddon && !item.pickupTimeLocked && item.isScheduledOrder !== true && item.scheduledWasPromoted !== true && ['pending', 'paid', 'cancel_requested'].includes(item.status)).sort((a,b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
     const targetIndex = active.findIndex(item => item.key === order.key);
     const previousLatest = targetIndex > 0 ? active.slice(0, targetIndex).reduce((latest, item) => Math.max(latest, Number(item.estimatedPickupAt) || 0), 0) : 0;
-    if (!wasScheduled && previousLatest && timestamp < previousLatest && !confirm('這個時間早於前面的「一般訂單」，可能造成取餐順序衝突，仍要套用嗎？')) return;
+    if (!wasScheduled && previousLatest && timestamp < previousLatest && !confirm('這個時間早於前面的「一般訂單」，可能造成取餐順序會亂掉，仍要這樣改嗎？')) return;
     try {
         let actualOldTimestamp = oldTimestamp;
         if (wasScheduled && new Date(timestamp).getMinutes() % 30 !== 0) { alert('預定取餐時間請選擇每 30 分鐘的時段（例如 12:00 或 12:30）。'); return; }
@@ -4005,7 +4007,7 @@ const saveOrderPickupTime = async (order, value) => {
             if (!result.committed) lockedConflict = true;
             cursor = candidate;
         }
-        if (lockedConflict) alert('已更新這筆訂單，但後續有已鎖定時間或同步中的訂單造成順序衝突，請人工確認排隊時間。');
+        if (lockedConflict) alert('已更新這筆訂單，但後續有固定時間或更新中的訂單造成順序會亂掉，請人工確認排隊時間。');
     } catch (error) { alert('更新預計取餐時間失敗：' + (error?.message || error)); }
 };
 const promoteScheduledOrder = async (order, manual = false) => {
@@ -4014,7 +4016,7 @@ const promoteScheduledOrder = async (order, manual = false) => {
     const prepStartAt = Number(order.prepStartAt) || (pickupAt - Math.max(0, Number(scheduledCapacitySettings.value.prepLeadMinutes) || 0) * 60000);
     if (manual) {
         const remainingMinutes = Math.max(0, Math.ceil((pickupAt - Date.now()) / 60000));
-        if (!confirm(`將預定單 #${order.number} 加入製作排隊？\n預定取餐：${formatPickupTime(pickupAt)}\n距離取餐：約 ${remainingMinutes} 分鐘\n加入後會移至原本的製作中區域，取餐時間及容量預約都會保留。`)) return;
+        if (!confirm(`將預定單 #${order.number} 加入製作排隊？\n預定取餐：${formatPickupTime(pickupAt)}\n距離取餐：約 ${remainingMinutes} 分鐘\n加入後會移到製作中，取餐時間和預定名額都不變。`)) return;
     } else if (prepStartAt > Date.now()) return;
     try {
         const result = await runTransaction(dbRef(db, `orders/${order.key}`), current => {
@@ -4095,7 +4097,7 @@ const lockOrderPickupTime = async (order) => {
     const previousTimes = active.slice(0, index).map(item => Number(item.estimatedPickupAt) || 0).filter(Boolean);
     const nextTimes = active.slice(index + 1).map(item => Number(item.estimatedPickupAt) || 0).filter(Boolean);
     const conflict = (previousTimes.length && targetTime < Math.max(...previousTimes)) || (nextTimes.length && targetTime > Math.min(...nextTimes));
-    if (conflict && !confirm('這個預定時間與前後訂單的取餐時間順序不同，仍要鎖定嗎？')) return;
+    if (conflict && !confirm('這個時間跟前後訂單的順序不一樣，仍要固定這個時間嗎？')) return;
     if (new Date(targetTime).getMinutes() % 30 !== 0) { alert('預定取餐時間請選擇每 30 分鐘的時段（例如 12:00 或 12:30）。'); return; }
     const slotKey = getScheduledSlotKey(targetTime);
     const portions = getOrderPortionCount(order);
@@ -4121,14 +4123,14 @@ const lockOrderPickupTime = async (order) => {
     }
 };
 const unlockOrderPickupTime = async (order) => {
-    if (!order?.key || !confirm(`確定解除訂單 #${order.number} 的預定時間嗎？`)) return;
+    if (!order?.key || !confirm(`確定取消訂單 #${order.number} 的預定時間嗎？`)) return;
     const released = await releaseScheduledSlotReservation(order);
-    if (!released) { alert('預定時段容量釋放失敗，為避免容量帳目不一致，暫不解除預定。'); return; }
+    if (!released) { alert('預定名額更新失敗，先不解除預定，請稍後再試。'); return; }
     await update(dbRef(db, `orders/${order.key}`), { pickupTimeLocked: false, isScheduledOrder: false, scheduledSlotKey: null, scheduledPortions: null, prepStartAt: null, pickupTimeSource: 'manual_offset' });
 };
 const applyBatchPickupAdjustment = async () => {
     const active = allOrders.value.filter(order => !order.isAddon && ['pending', 'paid', 'cancel_requested'].includes(order.status) && !order.pickupTimeLocked && !order.isScheduledOrder);
-    if (!active.length) { alert('目前沒有可批次調整的未鎖定訂單。'); return; }
+    if (!active.length) { alert('目前沒有可批次調整的沒固定時間訂單。'); return; }
     let targetTime = null;
     if (batchPickupMode.value === 'set') {
         const timeParts = String(batchPickupTime.value || '').match(/^(\d{2}):(\d{2})$/);
@@ -4151,7 +4153,7 @@ const applyBatchPickupAdjustment = async () => {
         if (nextTime) previousSequenceTime = nextTime;
         return outOfOrder;
     });
-    if (conflict && !confirm('批次調整後，一般訂單之間會產生取餐時間順序衝突，仍要套用嗎？')) return;
+    if (conflict && !confirm('批次調整後，一般訂單之間會產生取餐時間順序會亂掉，仍要這樣改嗎？')) return;
     const proposed = active.map(order => proposedByKey[order.key]);
     try {
         const results = await Promise.all(active.map((order, index) => runTransaction(dbRef(db, `orders/${order.key}`), current => {
@@ -4275,8 +4277,8 @@ const voidHistoryOrder = async (order) => {
     const safeTotal = Number(order.total) || 0;
     if(!confirm(`確定將已出餐的訂單 #${order.number} 作廢？\n作廢後會從今日營業額扣除 $${safeTotal}，訂單品項會保留在取消紀錄中。`)) return;
     if ((order.refundRecords || []).some(r => r.status !== 'completed')) { alert('這筆訂單還有待退款，請先到「明細」完成退款再作廢。'); return; }
-    // 已出餐但尚未按「結束」結案的預定單仍佔著時段容量，先釋放再作廢。
-    if (!await releaseScheduledSlotReservation(order)) { alert('預定時段容量釋放失敗，暫不作廢。'); return; }
+    // 已出餐但尚未按「結束」完成的預定單仍佔著時段容量，先釋放再作廢。
+    if (!await releaseScheduledSlotReservation(order)) { alert('預定名額更新失敗，暫不作廢。'); return; }
     // 作廢只改狀態、不刪資料：品項留著當紀錄，移到取消訂單，營業額照樣扣除，不補庫存（餐點已出）。
     await update(dbRef(db), {
         [`orders/${order.key}/status`]: 'cancelled',
@@ -4329,7 +4331,7 @@ const confirmPendingItemRemoval = async (order) => {
         if (hasStockBeenDeducted(freshOrder) && !freshOrder.stockRestored) {
             stockItem = { ...previewItem, qty };
             const stockOk = await adjustOrderStock({ items: [stockItem] }, 1);
-            if (!stockOk) { alert('庫存回補失敗，尚未移除品項。'); return; }
+            if (!stockOk) { alert('把庫存加回去失敗，尚未移除品項。'); return; }
             stockRestored = true;
         }
         const result = await runTransaction(dbRef(db, `orders/${order.key}`), current => {
@@ -4396,11 +4398,11 @@ const toggleItemReady = (order, itemIndex) => changeItemServed(order, itemIndex,
                 let exported = false;
                 try { exported = await exportCombinedReport(); }
                 catch (exportError) { console.error('清空前匯出報表失敗：', exportError); exported = false; }
-                if (!exported) { alert('報表尚未下載或儲存，為保護營業紀錄，已取消清空。請先完成報表儲存後再清空。'); return; }
+                if (!exported) { alert('報表還沒下載存好，為了保護營業紀錄，先不清空。請先把報表存好再清空。'); return; }
                 if (!confirm(`報表已匯出。確定清空 ${formattedDateString.value} 的所有訂單？清空後無法復原！`)) return; 
                 try {
                     for (const order of filteredOrders.value.filter(item => item.isScheduledOrder === true || item.scheduledSlotKey)) {
-                        if (!await releaseScheduledSlotReservation(order)) throw new Error(`訂單 #${order.number} 的預定容量未能釋放，已停止清空。`);
+                        if (!await releaseScheduledSlotReservation(order)) throw new Error(`訂單 #${order.number} 的預定名額沒有空出來，已停止清空。`);
                     }
                     const updates = {}; filteredOrders.value.forEach(order => updates[`orders/${order.key}`] = null); 
                     await update(dbRef(db), updates); showReport.value = false;

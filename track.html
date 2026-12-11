@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <!-- v1.4 2026-12-11 修改：提醒詞改白話（已取餐結案→已經取餐完成了、待付款→還沒付款、櫃檯→櫃台統一） -->
     <!-- v1.3 2026-12-11 修改：拿掉手動輸入／更換號碼追蹤，掃 QR 是哪一單就只看哪一單；沒帶單號進來時只提示掃 QR -->
     <!-- v1.2 2026-12-11 修改：預定單不顯示延遲；掃 QR 查詢已取消／已取餐的單號也會顯示結果，不再只說沒有這個號碼 -->
 <!-- v1.1 2026-12-11 修改：整單取消待退款時顯示已取消・退款處理中（effectiveStatus 判斷 cancelAllRequested），不再顯示製作中；取餐時間在該狀態隱藏 -->
@@ -149,7 +150,7 @@
             <!-- 已結案或已取消提示（分開顯示，避免客人搞混） -->
             <div v-if="trackedOrderEnded" class="rounded-2xl bg-stone-100 text-stone-700 p-5 text-center mb-5">
                 <span class="material-icons-round text-4xl text-stone-400 mb-1">{{ trackedOrder?.status === 'cancelled' ? 'cancel' : 'check_circle' }}</span>
-                <p class="text-lg font-bold">{{ trackedOrder?.status === 'cancelled' ? '訂單已取消' : (trackedOrder?.status === 'archived' ? '此單號已取餐結案' : '此單號已取餐結案或已取消') }}</p>
+                <p class="text-lg font-bold">{{ trackedOrder?.status === 'cancelled' ? '訂單已取消' : (trackedOrder?.status === 'archived' ? '這張單已經取餐完成了' : '這張單已經結束了（已取餐或已取消）') }}</p>
                 <p class="text-xs text-stone-500 mt-1">如有疑問請洽詢現場服務人員，或查詢其他號碼。</p>
             </div>
 
@@ -198,7 +199,7 @@
 
                 <!-- 可取餐提示 -->
                 <p v-if="isOrderReady" class="text-center text-xl font-bold text-[#A87550] mb-5 animate-pulse">
-                    🎉 餐點好囉！請前往櫃檯取餐
+                    🎉 餐點好囉！請前往櫃台取餐
                 </p>
 
                 <!-- 候餐保留畫面提醒 -->
@@ -652,7 +653,7 @@
             ];
             const getProgressStep = (status) => ({ pending: 0, paid: 1, done: 2, archived: 3, cancel_requested: 1, cancelled: 0, cancelled_pending: 0 }[status] ?? 1);
             const getStatusText = (status) => ({
-                pending: '已下單・待付款',
+                pending: '已下單・還沒付款',
                 paid: '餐點製作中',
                 done: '餐點可取餐',
                 archived: '已完成取餐',
@@ -672,7 +673,7 @@
             const getStatusDescription = (status) => ({
                 pending: '請至攤位付款，完成付款後開始製作',
                 paid: '店家正在為您準備餐點，請稍候 ♡',
-                done: '餐點已完成，請前往櫃檯取餐',
+                done: '餐點已完成，請前往櫃台取餐',
                 archived: '感謝您的光臨，期待再次為您服務',
                 cancel_requested: '已送出申請，等待店員確認',
                 cancelled: '這筆訂單已取消',
