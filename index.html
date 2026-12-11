@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v1.6 2026-12-11 修改：預定單（與已轉入製作的預定單）不顯示延遲；叫號後變成獨立新訂單的加點單會在客人頁面顯示製作中／可取餐狀態；加點單還在製作中時按關閉回首頁會先提醒 -->
 <!-- v1.5 2026-12-11 修改：叫號（done）後前台不能加點，「我想加點」只在待結帳／製作中顯示；開始加點與送出加點時也會擋下已叫號的訂單 -->
 <!-- v1.4 2026-12-11 修改：加點提醒置中；狀態＋取餐時間左右兩格；整單取消待退款時前台顯示已取消；等餐重複提醒簡化；進度以 cancelAllRequested 視為已取消 -->
 <!-- v1.3 2026-12-11 修改：首頁叫號區改為滿寬雙欄資訊卡（預估等候／製作中單數同一格）、叫號區不再留大空白；訂單追蹤頁取餐時間卡改為單一時間＋延遲一行、移出訂單卡片與下方區塊對齊；保留畫面卡片兩列圖示對齊；店內公告按鈕改短 -->
@@ -259,7 +260,7 @@
                         <div v-if="myOrder && waitSettings.showEstimatedWait && myOrder.estimatedPickupAt && !['done','archived','cancelled'].includes(myOrder.status) && !(myOrder.cancelAllRequested && myOrder.status === 'paid')" class="rounded-xl p-3 bg-amber-50 border border-amber-100 text-center flex flex-col justify-center">
                             <p class="text-[10px] text-amber-700 font-bold">預計取餐時間</p>
                             <p class="text-2xl font-bold text-amber-900">{{ formatPickupTime(myOrder.estimatedPickupAt) }}</p>
-                            <p v-if="Number(myOrder.estimatedPickupAt) > Number(myOrder.originalPickupAt || myOrder.estimatedPickupAt)" class="text-xs font-bold text-orange-700 mt-1">原預計 {{ formatPickupTime(myOrder.originalPickupAt) }}，延遲 {{ Math.max(1, Math.round((Number(myOrder.estimatedPickupAt) - Number(myOrder.originalPickupAt)) / 60000)) }} 分鐘</p>
+                            <p v-if="!myOrder.isScheduledOrder && !myOrder.scheduledWasPromoted && Number(myOrder.estimatedPickupAt) > Number(myOrder.originalPickupAt || myOrder.estimatedPickupAt)" class="text-xs font-bold text-orange-700 mt-1">原預計 {{ formatPickupTime(myOrder.originalPickupAt) }}，延遲 {{ Math.max(1, Math.round((Number(myOrder.estimatedPickupAt) - Number(myOrder.originalPickupAt)) / 60000)) }} 分鐘</p>
                             <p v-if="pickupTimeUpdated" class="text-xs text-emerald-700 font-bold mt-1">取餐時間已更新</p>
                         </div>
                     </div>
@@ -280,6 +281,12 @@
                     <div v-if="myOrder.status === 'cancelled'" class="mt-4 p-3 bg-stone-100 text-stone-600 rounded-xl text-xs">這筆訂單已取消，若要重新購買，請返回首頁重新點餐。</div>
                 </div>
 
+                <div v-if="myAddonOrder && !myAddonOrder.isAddon && ['paid', 'done'].includes(myAddonOrder.status)" class="mb-4 p-4 bg-amber-50 rounded-xl border border-amber-100 text-center">
+                    <p class="font-bold text-amber-800 mb-1">{{ myAddonOrder.status === 'done' ? '加點餐點可取餐' : '加點餐點製作中' }}</p>
+                    <p class="text-sm text-amber-700 mb-1"><span v-for="(item, idx) in (myAddonOrder.items || [])" :key="idx">{{ item.name }} x{{ item.qty }}<span v-if="idx < (myAddonOrder.items || []).length - 1">、</span></span></p>
+                    <p v-if="myAddonOrder.status !== 'done' && myAddonOrder.estimatedPickupAt" class="text-xs text-amber-600">預計 {{ formatPickupTime(myAddonOrder.estimatedPickupAt) }} 取餐，主餐可先取，加點做好會再叫號</p>
+                    <p v-if="myAddonOrder.status === 'done'" class="text-xs text-amber-600">加點餐點已做好，請一併取餐</p>
+                </div>
                 <div v-if="myAddonOrder && myAddonOrder.status === 'pending'" class="mb-4 p-4 bg-orange-50 rounded-xl border border-orange-100 relative overflow-hidden text-center">
                     <p class="font-bold text-orange-700 mb-1 flex items-center justify-center gap-1 relative z-10"><span class="material-icons-round text-sm">notifications_active</span> 加點項目待結帳</p>
                     <p class="text-sm text-orange-600 mb-3 relative z-10">請至櫃檯支付加點金額 <span class="font-bold text-brick text-base">${{ myAddonOrder.total }}</span></p>
@@ -1170,6 +1177,9 @@
             };
 
             const resetOrder = () => {
+                if (myAddonOrder.value && !myAddonOrder.value.isAddon && myAddonOrder.value.status === 'paid') {
+                    if (!confirm('加點餐點還在製作中，現在離開就看不到加點的進度了，確定要回首頁嗎？')) return;
+                }
                 stopMyOrderListener();
                 stopMyAddonListener();
                 myOrder.value = null;

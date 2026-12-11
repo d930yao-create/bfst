@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <!-- v1.1 2026-12-11 修改：整單取消待退款時顯示已取消・退款處理中（effectiveStatus 判斷 cancelAllRequested），不再顯示製作中；取餐時間在該狀態隱藏 -->
+    <!-- v1.2 2026-12-11 修改：預定單不顯示延遲；掃 QR 查詢已取消／已取餐的單號也會顯示結果，不再只說沒有這個號碼 -->
+<!-- v1.1 2026-12-11 修改：整單取消待退款時顯示已取消・退款處理中（effectiveStatus 判斷 cancelAllRequested），不再顯示製作中；取餐時間在該狀態隱藏 -->
     <title>未命名商店｜單號追蹤</title>
     
     <script>
@@ -199,7 +200,7 @@
 
                     <!-- 預計取餐時間（若有開啟） -->
                     <div v-if="waitSettings.showEstimatedWait && trackedOrder?.estimatedPickupAt && !isOrderReady && effectiveStatus !== 'cancelled_pending'" class="mt-4 p-3 rounded-xl bg-amber-50 border border-amber-100 text-center">
-                        <template v-if="Number(trackedOrder.estimatedPickupAt) > Number(trackedOrder.originalPickupAt || trackedOrder.estimatedPickupAt)">
+                        <template v-if="!trackedOrder.isScheduledOrder && !trackedOrder.scheduledWasPromoted && Number(trackedOrder.estimatedPickupAt) > Number(trackedOrder.originalPickupAt || trackedOrder.estimatedPickupAt)">
                             <p class="text-[10px] text-stone-500 font-bold">原預計取餐時間</p>
                             <p class="text-sm font-bold text-stone-500 line-through">{{ formatPickupTime(trackedOrder.originalPickupAt) }}</p>
                             <p class="text-[10px] text-amber-700 font-bold mt-2">最新預計取餐時間</p>
@@ -527,6 +528,8 @@
                     let activeCreatedAt = -1;
                     let readyTodayKey = null;
                     let readyTodayCreatedAt = -1;
+                    let endedTodayKey = null;
+                    let endedTodayCreatedAt = -1;
 
                     if (snapshot.exists()) {
                         snapshot.forEach((child) => {
@@ -543,11 +546,16 @@
                                     readyTodayCreatedAt = createdAt;
                                     readyTodayKey = child.key;
                                 }
+                            } else if (['archived', 'cancelled'].includes(order.status) && (!order.dateString || order.dateString === todayStr)) {
+                                if (createdAt >= endedTodayCreatedAt) {
+                                    endedTodayCreatedAt = createdAt;
+                                    endedTodayKey = child.key;
+                                }
                             }
                         });
                     }
 
-                    const matchedKey = activeKey || readyTodayKey;
+                    const matchedKey = activeKey || readyTodayKey || endedTodayKey;
                     if (!matchedKey) {
                         if (!silentIfMissing) {
                             trackError.value = '目前沒有這個號碼喔，是不是記錯了呢';
