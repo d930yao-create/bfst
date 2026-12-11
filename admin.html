@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <!-- v1.6.1 2026-12-11 熱修：低庫存自動彈窗的監看移到 menuSettings 定義之後（v1.6 放在前面會提早讀取尚未建立的 menuSettings，造成整個後台空白打不開） -->
+<!-- v2.1 2026-12-11 修改：所有訂單卡新增「加點」按鈕（待結帳／製作中／已出餐／預定單彈窗），店員選品項後產生加點單到待結帳，收款後照現有流程併單；已叫號／已取餐按了會提醒重新下一張新單（現場櫃台單客人掃 QR 只能追蹤、不能加點，改由店員在後台加）；加點延後彈窗時間欄位再縮（拿掉 iPhone 原生外觀避免超出框外） -->
 <!-- v2.0 2026-12-11 修改：叫號前先確認；製作中刪除份數選擇移到該品項下面；已出餐金額移到右上方、拿掉底部總額列；取餐時間不能選過去的時間；已轉入製作的預定單不再被等候時間套用與順延改時間；已取消／已取餐訂單保留在 pickupLookup，掃 QR 可顯示已取消／已取餐；已取餐訂單收成小長條 -->
 <!-- v1.9.2 2026-12-11 修改：製作中金額「待退」與金額間距加大（mr-0.5 → mr-1.5），只用空格分隔 -->
 <!-- v1.9.1 2026-12-11 修改：叫號前檢查未付款加點單，有就提醒確認；已出餐／已結案主單的加點不再併入，改成獨立新訂單重新排隊 -->
@@ -210,10 +211,11 @@
                                 </div>
                             </div>
                             
-                            <!-- 收款列：左起垃圾桶取消整單、QR，右為現金／LINE Pay -->
+                            <!-- 收款列：左起垃圾桶取消整單、QR、加點，右為現金／LINE Pay -->
                             <div class="mt-3 flex gap-2" @click.stop>
                                 <button @click.stop.prevent="deleteOrder(order)" class="w-11 min-h-[44px] rounded-full bg-white border border-red-200 text-red-500 flex items-center justify-center flex-shrink-0 active:scale-95" title="取消整單"><span class="material-icons-round text-base">delete_outline</span></button>
                                 <button v-if="order.trackingToken" @click.stop="openOrderTrackingQr(order)" class="w-11 min-h-[44px] rounded-full bg-white border border-stone-200 text-stone-500 flex items-center justify-center flex-shrink-0 active:scale-95" title="顯示訂單追蹤 QR Code"><span class="material-icons-round text-base">qr_code_2</span></button>
+                                <button v-if="isToday && !order.isAddon" @click.stop="openPosAddon(order)" class="min-h-[44px] px-3 rounded-full bg-white border border-stone-300 text-stone-700 text-xs font-bold flex items-center justify-center gap-0.5 flex-shrink-0 active:scale-95" title="幫這張單加點（產生加點單到待結帳，收款後併單）"><span class="material-icons-round text-base">add_circle</span>加點</button>
                                 <button v-if="isToday" @click="order.isAddon ? openAddonMergePrompt(order, '現金') : updateStatus(order, 'paid', '現金')" class="flex-1 py-2 rounded-full text-xs font-bold bg-stone-200 text-stone-700 active:scale-95 transition-all flex items-center justify-center gap-1 shadow-sm">
                                     <span class="material-icons-round text-sm text-stone-500">payments</span>
                                     {{ order.isAddon ? '現金併單' : '現金' }}
@@ -352,6 +354,7 @@
                             <div class="mt-2 pt-2 border-t border-red-100 flex gap-2" @click.stop>
                                 <button v-if="!order.cancelAllRequested" @click.stop.prevent="deleteOrder(order)" class="w-11 min-h-[44px] rounded-full bg-white border border-red-200 text-red-500 flex items-center justify-center flex-shrink-0 active:scale-95" title="取消整單"><span class="material-icons-round text-base">delete_outline</span></button>
                                 <button v-if="order.trackingToken" @click.stop="openOrderTrackingQr(order)" class="w-11 min-h-[44px] rounded-full bg-white border border-stone-200 text-stone-500 flex items-center justify-center flex-shrink-0 active:scale-95" title="顯示訂單追蹤 QR Code"><span class="material-icons-round text-base">qr_code_2</span></button>
+                                <button v-if="isToday && !order.cancelAllRequested && order.status !== 'cancel_requested'" @click.stop="openPosAddon(order)" class="min-h-[44px] px-3 rounded-full bg-white border border-stone-300 text-stone-700 text-xs font-bold flex items-center justify-center gap-0.5 flex-shrink-0 active:scale-95" title="幫這張單加點（產生加點單到待結帳，收款後併單）"><span class="material-icons-round text-base">add_circle</span>加點</button>
                                 <button v-if="isToday"
                                     @click.stop.prevent="updateStatus(order, 'done')"
                                     class="flex-1 min-h-[44px] rounded-full bg-primary text-white text-sm font-bold shadow-sm active:scale-[0.99] transition-all flex items-center justify-center gap-2"
@@ -431,7 +434,7 @@
                                 <div class="flex gap-1"><button @click="historyRefundSelection[order.key]=null" class="px-2 py-1.5 text-xs rounded-full bg-white border">取消</button><button @click="confirmHistoryItemRefund(order)" class="px-3 py-1.5 text-xs rounded-full bg-red-600 text-white font-bold">確認退費</button></div>
                             </div>
                         </div>
-                        <div class="flex items-center gap-2 mt-3"><button @click="voidHistoryOrder(order)" class="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white border border-red-200 text-red-500 text-[10px] font-bold flex-shrink-0" title="作廢此訂單"><span class="material-icons-round text-sm">delete_outline</span>作廢</button><div class="ml-auto flex items-center gap-2"><button @click="recallOrder(order)" class="text-[10px] bg-stone-100 px-3 py-1.5 rounded-full">再叫</button><button v-if="order.status==='done'" @click="archiveOrder(order)" class="text-[10px] bg-emerald-600 text-white px-3 py-1.5 rounded-full">確認已取餐</button><span v-else class="text-[10px] text-emerald-700 self-center">已取餐</span></div></div>
+                        <div class="flex items-center gap-2 mt-3"><button @click="voidHistoryOrder(order)" class="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white border border-red-200 text-red-500 text-[10px] font-bold flex-shrink-0" title="作廢此訂單"><span class="material-icons-round text-sm">delete_outline</span>作廢</button><button @click="openPosAddon(order)" class="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white border border-stone-300 text-stone-600 text-[10px] font-bold flex-shrink-0" title="加點（已叫號／已取餐會提醒重新下單）"><span class="material-icons-round text-sm">add_circle</span>加點</button><div class="ml-auto flex items-center gap-2"><button @click="recallOrder(order)" class="text-[10px] bg-stone-100 px-3 py-1.5 rounded-full">再叫</button><button v-if="order.status==='done'" @click="archiveOrder(order)" class="text-[10px] bg-emerald-600 text-white px-3 py-1.5 rounded-full">確認已取餐</button><span v-else class="text-[10px] text-emerald-700 self-center">已取餐</span></div></div>
                         </div>
                     </article>
                     <p v-if="!historyOrders.length" class="text-center text-xs text-stone-400 py-8">目前沒有已出餐訂單</p>
@@ -449,9 +452,9 @@
                             <div v-else class="w-8 h-8 bg-stone-800 text-white rounded-lg flex items-center justify-center shadow-sm">
                                 <span class="material-icons-round text-[18px]">point_of_sale</span>
                             </div>
-                            <h2 class="font-bold text-stone-800 text-lg tracking-wide">{{ isPosCheckoutView ? '確認結帳明細' : '現場點餐收銀' }}</h2>
+                            <h2 class="font-bold text-stone-800 text-lg tracking-wide">{{ posAddonParent ? ('加點 #' + posAddonParent.number) : (isPosCheckoutView ? '確認結帳明細' : '現場點餐收銀') }}</h2>
                         </div>
-                        <button @click="isPosModalOpen = false; isPosCheckoutView = false" class="w-8 h-8 bg-stone-100 rounded-full flex items-center justify-center text-stone-500 active:scale-95 transition-all">
+                        <button @click="isPosModalOpen = false; isPosCheckoutView = false; posAddonParent = null" class="w-8 h-8 bg-stone-100 rounded-full flex items-center justify-center text-stone-500 active:scale-95 transition-all">
                             <span class="material-icons-round text-sm">close</span>
                         </button>
                     </div>
@@ -530,7 +533,7 @@
                                     </div>
                                 </div>
 
-                                <div class="mb-5">
+                                <div v-if="!posAddonParent" class="mb-5">
                                     <p class="text-sm font-bold text-stone-400 mb-2 tracking-wide">訂單類型</p>
                                     <div class="grid grid-cols-2 gap-3">
                                         <button @click="posOrderType = 'general'" type="button" class="py-2.5 rounded-full font-bold text-sm border-2 transition-all" :class="posOrderType === 'general' ? 'border-stone-800 bg-stone-800 text-white shadow-md' : 'border-stone-200 bg-white text-stone-600'">一般訂單</button>
@@ -543,7 +546,7 @@
                                     </div>
                                 </div>
 
-                                <div class="mb-5">
+                                <div v-if="!posAddonParent" class="mb-5">
                                     <p class="text-sm font-bold text-stone-400 mb-2 tracking-wide">付款方式</p>
                                     <div class="grid grid-cols-2 gap-3">
                                         <button @click="posPaymentMethod = '現金'" type="button" class="py-2.5 rounded-full font-bold text-sm border-2 transition-all flex items-center justify-center gap-2" :class="posPaymentMethod === '現金' ? 'border-stone-800 bg-stone-800 text-white shadow-md' : 'border-stone-200 bg-white text-stone-600'">
@@ -564,16 +567,16 @@
                                 </div>
 
                                 <div class="flex justify-between items-center mb-6 pb-6 border-b border-stone-200 border-dashed">
-                                    <span class="text-base text-stone-500 font-bold">應收總額</span>
+                                    <span class="text-base text-stone-500 font-bold">{{ posAddonParent ? '加點應收總額' : '應收總額' }}</span>
                                     <span class="text-5xl font-bold text-stone-800 serif">${{ posFinalTotal }}</span>
                                 </div>
 
 <div class="flex flex-col sm:flex-row gap-3">
-    <div class="relative w-full sm:w-32 flex-shrink-0">
+    <div v-if="!posAddonParent" class="relative w-full sm:w-32 flex-shrink-0">
         <input type="tel" inputmode="numeric" maxlength="3" :value="posPhoneSuffix" @input="handlePosPhoneSuffixInput" placeholder="末三碼" class="w-full h-full bg-stone-50 border-2 border-stone-200 rounded-2xl text-center text-xl font-bold text-stone-700 outline-none focus:border-stone-800 focus:bg-white transition-colors tracking-widest px-2 py-4 shadow-sm">
     </div>
-    <button @click="submitPosOrder" :disabled="isPosSubmitting || posCartCount <= 0 || !/^\d{3}$/.test(posPhoneSuffix)" class="flex-1 bg-primary text-white font-bold py-4 rounded-full disabled:opacity-40 disabled:grayscale active:scale-95 flex items-center justify-center gap-2 transition-all shadow-lg text-xl">
-        <span class="material-icons-round">{{ isPosSubmitting ? 'hourglass_top' : 'check_circle' }}</span> {{ isPosSubmitting ? '送單處理中…' : '確認結帳送單' }}
+    <button @click="submitPosOrder" :disabled="isPosSubmitting || posCartCount <= 0 || (!posAddonParent && !/^\d{3}$/.test(posPhoneSuffix))" class="flex-1 bg-primary text-white font-bold py-4 rounded-full disabled:opacity-40 disabled:grayscale active:scale-95 flex items-center justify-center gap-2 transition-all shadow-lg text-xl">
+        <span class="material-icons-round">{{ isPosSubmitting ? 'hourglass_top' : 'check_circle' }}</span> {{ isPosSubmitting ? '送單處理中…' : (posAddonParent ? '建立加點單' : '確認結帳送單') }}
     </button>
 </div>
                             </div>
@@ -591,7 +594,7 @@
             <button @click="showSearchModal = true" class="flex-shrink-0 whitespace-nowrap text-xs text-stone-600 font-bold flex items-center gap-1 px-3 py-2 bg-stone-200 rounded-full active:scale-95">
                 <span class="material-icons-round text-sm">search</span> 搜尋訂單
             </button>
-            <button @click="isPosModalOpen = true" class="flex-shrink-0 whitespace-nowrap text-xs text-stone-600 font-bold flex items-center gap-1 px-3 py-2 bg-stone-200 rounded-full active:scale-95">
+            <button @click="posAddonParent = null; isPosModalOpen = true" class="flex-shrink-0 whitespace-nowrap text-xs text-stone-600 font-bold flex items-center gap-1 px-3 py-2 bg-stone-200 rounded-full active:scale-95">
                 <span class="material-icons-round text-sm">point_of_sale</span> 現場點餐
             </button>
             <button @click="logout" class="flex-shrink-0 whitespace-nowrap text-xs text-stone-400 underline px-2 py-2">登出</button>
@@ -1215,7 +1218,7 @@
             <div class="p-3 overflow-y-auto space-y-2">
                 <div v-if="!scheduledOrders.length" class="text-center py-10 text-sm text-stone-400">目前沒有待製作的預定單</div>
                 <article v-for="order in scheduledOrders" :key="'scheduled-modal-'+order.key" class="bg-amber-50/60 rounded-xl border border-amber-100 p-3 space-y-2">
-                    <div class="flex justify-between items-center"><b class="text-base text-stone-800">#{{ order.number }}</b><div class="flex items-center gap-1"><button v-if="order.trackingToken" @click.stop="openOrderTrackingQr(order)" class="p-1.5 rounded-full bg-white border border-amber-200 text-amber-800" title="顯示訂單追蹤 QR Code"><span class="material-icons-round text-sm">qr_code_2</span></button><span class="text-xs font-bold text-amber-800">取餐 {{ formatPickupTime(order.estimatedPickupAt) }}</span></div></div>
+                    <div class="flex justify-between items-center"><b class="text-base text-stone-800">#{{ order.number }}</b><div class="flex items-center gap-1"><button @click.stop="showScheduledOrdersModal=false; openPosAddon(order)" class="flex items-center gap-0.5 px-2 py-1.5 rounded-full bg-white border border-amber-200 text-amber-800 text-[10px] font-bold" title="幫這張預定單加點"><span class="material-icons-round text-sm">add_circle</span>加點</button><button v-if="order.trackingToken" @click.stop="openOrderTrackingQr(order)" class="p-1.5 rounded-full bg-white border border-amber-200 text-amber-800" title="顯示訂單追蹤 QR Code"><span class="material-icons-round text-sm">qr_code_2</span></button><span class="text-xs font-bold text-amber-800">取餐 {{ formatPickupTime(order.estimatedPickupAt) }}</span></div></div>
                     <p class="text-[11px] text-stone-600">{{ (order.items || []).map(item => `${item.name} ×${getRemainingItemQty(item)}`).filter(Boolean).join('、') }}</p>
                     <p class="text-[10px] text-stone-400">預計開始製作：{{ formatPickupTime(order.prepStartAt) }}</p>
                     <div v-if="order.status === 'cancel_requested'" class="flex gap-2"><button @click="approveCancellation(order)" class="flex-1 min-h-[40px] rounded-full bg-red-600 text-white text-xs font-bold">確認取消</button><button @click="rejectCancellation(order)" class="flex-1 min-h-[40px] rounded-full bg-stone-100 border border-stone-200 text-stone-700 text-xs font-bold">駁回申請</button></div>
@@ -1303,7 +1306,7 @@
             </div>
             <label class="block text-xs font-bold text-stone-500 mt-3 mb-1">選擇新的取餐時間</label>
             <select v-if="addonMergeParent.isScheduledOrder || addonMergeParent.pickupTimeLocked" v-model="addonDelaySelectedTime" class="w-full min-w-0 max-w-full bg-stone-50 border border-stone-200 rounded-lg px-2 py-2.5 text-sm font-bold"><option v-for="slot in scheduledTimeSelectOptions(addonMergeParent)" :key="slot" :value="slot">{{ slot }}</option></select>
-            <input v-else v-model="addonDelaySelectedTime" type="time" step="60" class="w-full min-w-0 max-w-full bg-stone-50 border border-stone-200 rounded-lg px-2 py-2.5 text-sm font-bold">
+            <input v-else v-model="addonDelaySelectedTime" type="time" step="60" class="block w-full min-w-0 max-w-full box-border appearance-none bg-stone-50 border border-stone-200 rounded-lg px-1.5 py-2.5 text-sm font-bold" style="width:100%;max-width:100%;min-width:0;box-sizing:border-box;-webkit-appearance:none;appearance:none">
             <p v-if="addonMergeParent.isScheduledOrder || addonMergeParent.pickupTimeLocked" class="text-[11px] text-amber-700 mt-2">預定單只能選整點／半點，改時間會檢查該時段容量，額滿會維持原時間。</p>
             <p v-else class="text-[11px] text-stone-400 mt-2">一般訂單改時間後，後面未鎖定的一般訂單會跟著往後順延（跟在製作中手動改時間一樣）。</p>
             <div class="flex gap-2 mt-4">
@@ -2686,6 +2689,8 @@ const salesReport = computed(() => {
             };
             const isPosModalOpen = ref(false); 
             const isPosCheckoutView = ref(false); 
+            // 後台加點模式：null 為一般現場點餐；有值時為幫該訂單加點（{ key, number }），送單改產生加點單到待結帳
+            const posAddonParent = ref(null);
             const isPosCheckoutOptionsOpen = ref(false); 
             const posFinalTotal = computed(() => {
                 let optionsTotal = 0;
@@ -2783,14 +2788,92 @@ const salesReport = computed(() => {
                 posNote.value = '';
             };
 
+            // 後台加點：開啟現場點餐視窗的加點模式，選好品項後產生加點單到待結帳，
+            // 店員收款後照現有流程併單（先收款再併單，錢跟品項綁在一起）。
+            const openPosAddon = (order) => {
+                if (!order || order.isAddon) return;
+                if (!['pending', 'paid'].includes(order.status)) { alert('這筆訂單已叫號或已結案，不能加點，請重新下一張新單。'); return; }
+                if (order.cancelAllRequested || order.status === 'cancel_requested') { alert('這筆訂單正在取消處理中，不能加點。'); return; }
+                posAddonParent.value = { key: order.key, number: order.number };
+                posCart.value = {};
+                posNote.value = '';
+                posSelectedCheckoutOptions.value = [];
+                isPosCheckoutView.value = false;
+                isPosModalOpen.value = true;
+            };
+
+            const submitPosAddon = async (cartEntries) => {
+                const parentInfo = posAddonParent.value;
+                if (!parentInfo?.key) return;
+                isPosSubmitting.value = true;
+                try {
+                    // 送出前重新讀主單，確認主單還在、還沒叫號，避免產生併不回去的孤兒加點單
+                    const parentSnap = await get(dbRef(db, `orders/${parentInfo.key}`));
+                    const parent = parentSnap.exists() ? parentSnap.val() : null;
+                    if (!parent || !['pending', 'paid'].includes(parent.status) || parent.cancelAllRequested) {
+                        alert('主單狀態已變更（可能已叫號、取消或結案），加點單未建立，請重新確認訂單。');
+                        return;
+                    }
+                    let currentWaitMinutes = Math.max(0, Number(waitSettings.value.estimatedWaitMinutes) || 0);
+                    try {
+                        const waitSnapshot = await get(dbRef(db, 'waitSettings'));
+                        if (waitSnapshot.exists()) {
+                            waitSettings.value = { ...waitSettings.value, ...waitSnapshot.val() };
+                            currentWaitMinutes = Math.max(0, Math.min(600, Number(waitSnapshot.val().estimatedWaitMinutes) || 0));
+                        }
+                    } catch (waitReadError) { console.warn('讀取最新等候時間失敗，暫用後台已同步設定：', waitReadError); }
+
+                    const newCartItems = [];
+                    for (const [, cItem] of cartEntries) {
+                        const itemPrice = Number(cItem.item?.price) || 0;
+                        const optionsPrice = Number(cItem.optionsPrice) || 0;
+                        newCartItems.push({
+                            uid: Date.now() + '_' + Math.random().toString(36).substring(2, 9),
+                            id: cItem.item.id,
+                            name: cItem.item.name,
+                            price: itemPrice + optionsPrice,
+                            qty: Number(cItem.qty),
+                            options: Array.isArray(cItem.options) ? cItem.options : []
+                        });
+                    }
+                    const chosenCheckoutOptions = posSelectedCheckoutOptions.value.map(id =>
+                        activeCheckoutOptions.value.find(o => o.id === id)
+                    ).filter(Boolean);
+                    const now = new Date();
+                    const todayStr = `${now.getFullYear()}/${(now.getMonth()+1).toString().padStart(2,'0')}/${now.getDate().toString().padStart(2,'0')}`;
+                    const addonTotal = Number(posFinalTotal.value) || 0;
+                    // 與前台加點單完全相同的資料形狀，收款併單、延後詢問、退款邏輯全部沿用現有流程；
+                    // 庫存在收款併單時才扣（stockDeducted: false），這裡不扣。
+                    const addonData = {
+                        ownerUid: parent.ownerUid || null,
+                        number: parent.number, parentKey: parentInfo.key, isAddon: true, items: newCartItems,
+                        checkoutOptions: chosenCheckoutOptions, total: addonTotal, originalTotal: addonTotal, originalBaseTotal: addonTotal, originalAddonTotal: 0,
+                        estimatedPickupAt: Date.now() + currentWaitMinutes * 60000, originalPickupAt: Date.now() + currentWaitMinutes * 60000,
+                        pickupTimeOffsetMinutes: 0, pickupTimeLocked: false, isScheduledOrder: false, status: 'pending', stockDeducted: false,
+                        note: posNote.value,
+                        createdAt: serverTimestamp(),
+                        timeString: `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`,
+                        dateString: todayStr
+                    };
+                    const newRef = push(dbRef(db, 'orders'));
+                    await set(newRef, addonData);
+                    posCart.value = {};
+                    posNote.value = '';
+                    posSelectedCheckoutOptions.value = [];
+                    posAddonParent.value = null;
+                    isPosModalOpen.value = false;
+                    isPosCheckoutView.value = false;
+                    alert(`加點單已建立（#${parent.number}，$${addonTotal}），請到「待結帳」收款併單。`);
+                } catch (error) {
+                    console.error('後台加點單建立失敗：', error);
+                    alert('加點單建立失敗，購物車已保留。請確認網路及訂單狀態後再試一次。\n' + (error?.message || ''));
+                } finally {
+                    isPosSubmitting.value = false;
+                }
+            };
+
             const submitPosOrder = async () => {
                 if (isPosSubmitting.value) return;
-
-                const suffixStr = String(posPhoneSuffix.value || '').trim();
-                if (!/^\d{3}$/.test(suffixStr)) {
-                    alert('請輸入正確的手機末三碼（3 位數字）。');
-                    return;
-                }
 
                 const cartEntries = Object.entries(posCart.value || {}).filter(([, item]) => item && Number(item.qty) > 0);
                 if (cartEntries.length === 0) {
@@ -2799,6 +2882,18 @@ const salesReport = computed(() => {
                 }
                 if (cartEntries.some(([, item]) => !Number.isInteger(Number(item.qty)) || Number(item.qty) <= 0)) {
                     alert('購物車數量異常，請移除異常品項後再送單。');
+                    return;
+                }
+
+                // 加點模式：不需末三碼、不扣庫存，改產生加點單到待結帳
+                if (posAddonParent.value) {
+                    await submitPosAddon(cartEntries);
+                    return;
+                }
+
+                const suffixStr = String(posPhoneSuffix.value || '').trim();
+                if (!/^\d{3}$/.test(suffixStr)) {
+                    alert('請輸入正確的手機末三碼（3 位數字）。');
                     return;
                 }
 
@@ -4341,7 +4436,7 @@ const toggleItemReady = (order, itemIndex) => changeItemServed(order, itemIndex,
                 openOrderTrackingQr,
                 recallOrder, marqueeSettings, showPrepStats, preparationStats, prepOverviewCutoff, expandedPrepItems, togglePrepItem, expandedServedItems, expandedHistoryOrders, prepAlertRules, addPrepAlertRule, removePrepAlertRule, togglePrepAlertProduct, getPrepAlertRuleCount,
                 showSearchModal, searchQuery, searchStatus, searchResults, isMenuCompactMode, selectedMenuCategory, filteredMenuSettings, inactiveMenuSettings, moveMenuUpFiltered, moveMenuDownFiltered, moveCategoryUp, moveCategoryDown, scrollToTop,
-                activeCategoryTab, isMenuNoticeOpen, checkoutSettings, checkoutGroups, sharedImageLibrary, showImagePicker, imagePickerTarget, newLibraryImage, imageLibraryMessage, openImagePicker, closeImagePicker, selectLibraryImage, addLibraryImage, copyImageUrl, deleteLibraryImage, addCheckoutGroup, removeCheckoutGroup, addCheckoutGroupOption, removeCheckoutGroupOption, activeCheckoutOptions, checkoutOptionGroups, posSelectedCheckoutOptions, togglePosCheckoutOption, posFinalTotal, isPosCheckoutOptionsOpen, isPosModalOpen, isPosCheckoutView, isConnected,
+                activeCategoryTab, isMenuNoticeOpen, checkoutSettings, checkoutGroups, sharedImageLibrary, showImagePicker, imagePickerTarget, newLibraryImage, imageLibraryMessage, openImagePicker, closeImagePicker, selectLibraryImage, addLibraryImage, copyImageUrl, deleteLibraryImage, addCheckoutGroup, removeCheckoutGroup, addCheckoutGroupOption, removeCheckoutGroupOption, activeCheckoutOptions, checkoutOptionGroups, posSelectedCheckoutOptions, togglePosCheckoutOption, posFinalTotal, isPosCheckoutOptionsOpen, isPosModalOpen, isPosCheckoutView, posAddonParent, openPosAddon, isConnected,
             };
         }
     }).mount('#app');
