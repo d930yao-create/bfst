@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v1.8 2026-12-11 修改：餐點可取餐時按鈕改「我已取餐，回首頁」，客人按了後台自動變已取餐（需新版 Rules）；更新失敗不擋回首頁，店員仍可手動確認 -->
 <!-- v1.7 2026-12-11 修改：提醒詞改白話（微調單號→取餐號碼改成、安全連線→網路連不上、精準刪除→到明細裡刪、移除訂單→這張單就不見了、櫃檯→櫃台統一） -->
 <!-- v1.6 2026-12-11 修改：預定單（與已轉入製作的預定單）不顯示延遲；叫號後變成獨立新訂單的加點單會在客人頁面顯示製作中／可取餐狀態；加點單還在製作中時按關閉回首頁會先提醒 -->
 <!-- v1.5 2026-12-11 修改：叫號（done）後前台不能加點，「我想加點」只在待結帳／製作中顯示；開始加點與送出加點時也會擋下已叫號的訂單 -->
@@ -228,8 +229,14 @@
             <div v-else-if="!isAppending" class="bg-white border-t border-brick shadow-[0_-10px_40px_rgba(0,0,0,0.1)] p-6 pb-8 max-h-[70vh] overflow-y-auto transition-transform duration-300">
                 
                 <button
+                    @click="confirmPickupAndHome"
+                    v-if="myOrder?.status === 'done'"
+                    class="w-full mb-5 py-4 bg-emerald-600 text-white rounded-xl text-lg font-bold active:scale-95 transition-transform shadow-lg flex items-center justify-center gap-2">
+                    <span class="material-icons-round">check_circle</span> 我已取餐，回首頁
+                </button>
+                <button
                     @click="resetOrder"
-                    v-if="['done', 'archived', 'cancelled'].includes(myOrder?.status) || isTrackedNumberCalled"
+                    v-else-if="['archived', 'cancelled'].includes(myOrder?.status) || isTrackedNumberCalled"
                     class="w-full mb-5 py-4 bg-stone-800 text-white rounded-xl text-lg font-bold active:scale-95 transition-transform shadow-lg flex items-center justify-center gap-2">
                     <span class="material-icons-round">home</span> 關閉並回首頁
                 </button>
@@ -1177,6 +1184,20 @@
                 });
             };
 
+            const confirmPickupAndHome = async () => {
+                // 客人自己確認已取餐：後台會自動變已取餐；更新失敗也不擋客人回首頁，店員仍可手動確認
+                try {
+                    if (myOrder.value?.key && myOrder.value.status === 'done') {
+                        await update(dbRef(db), {
+                            [`orders/${myOrder.value.key}/status`]: 'archived',
+                            [`orders/${myOrder.value.key}/archivedAt`]: Date.now(),
+                            [`orders/${myOrder.value.key}/archivedBy`]: 'customer'
+                        });
+                    }
+                } catch (error) { console.warn('客人確認取餐更新失敗，改由店員手動確認：', error); }
+                resetOrder();
+            };
+
             const resetOrder = () => {
                 if (myAddonOrder.value && !myAddonOrder.value.isAddon && myAddonOrder.value.status === 'paid') {
                     if (!confirm('加點餐點還在製作中，現在離開就看不到加點的進度了，確定要回首頁嗎？')) return;
@@ -1315,7 +1336,7 @@
                 menu, cart, myOrder, isSubmitting, currentCallingNumber,
                 getItemCount, addToCart, removeFromCart, cartCount, cartTotal, submitOrder, getStatusText,
                 shopIsOpen, showDetails, isConfirming, openConfirmation,
-                resetOrder, cancelOrder, requestCancellation, showPickupModal, closePickupModal,
+                resetOrder, confirmPickupAndHome, cancelOrder, requestCancellation, showPickupModal, closePickupModal,
                 progressSteps, getProgressStep, getStatusIcon, getStatusDescription, getStatusBadgeClass, getStatusPanelClass,
                 isTrackingMode, tempTrackInput, trackedNumber, trackedOrderKey, myOrderFromNumberTracking, isTrackedNumberCalled, stopTracking,
                 hasEnteredShop, enterShop, trackError,

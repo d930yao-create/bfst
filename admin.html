@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <!-- v1.6.1 2026-12-11 熱修：低庫存自動彈窗的監看移到 menuSettings 定義之後（v1.6 放在前面會提早讀取尚未建立的 menuSettings，造成整個後台空白打不開） -->
+<!-- v2.4 2026-12-11 修改：已出餐區未確認取餐在上、已取餐收納沉底；已出餐卡片收成小長條（快速確認已取餐按鈕，點長條展開）；搜尋取餐號碼（數字鍵盤）跳到訂單並高亮；客人自己確認取餐時後台顯示「客人自己確認取餐」、叫號號碼自動清除 -->
 <!-- v2.3 2026-12-11 修改：提醒詞與標示改白話（同步→儲存、回補→加回去、釋放容量→預定名額空出來、結案→完成、順序衝突→順序會亂掉、駁回→不取消、公版→共用、封存→存檔、鎖定→固定、整筆→整張單；批次調整時間、作廢、併單維持原詞） -->
 <!-- v2.2 2026-12-11 修改：QR 按鈕拿掉 trackingToken 條件（QR 已改走 track.html?number=單號，只需要單號）；叫號後變獨立新訂單的加點單沒有 trackingToken，原本會沒有 QR 按鈕，現在每張卡都有 -->
 <!-- v2.1 2026-12-11 修改：所有訂單卡新增「加點」按鈕（待結帳／製作中／已出餐／預定單彈窗），店員選品項後產生加點單到待結帳，收款後照現有流程併單；已叫號／已取餐按了會提醒重新下一張新單（現場櫃台單客人掃 QR 只能追蹤、不能加點，改由店員在後台加）；加點延後彈窗時間欄位再縮（拿掉 iPhone 原生外觀避免超出框外） -->
@@ -131,6 +132,12 @@
             </button>
         </header>
 
+        <div class="flex items-center gap-2 px-2.5 sm:px-4 py-1.5 bg-white border-b border-stone-100 flex-shrink-0">
+            <span class="material-icons-round text-stone-400 text-lg">search</span>
+            <input v-model="orderSearchNumber" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="輸入取餐號碼找訂單" class="flex-1 min-w-0 bg-stone-50 border border-stone-200 rounded-full px-3 py-1.5 text-sm outline-none focus:border-primary" @keyup.enter="searchOrderByNumber">
+            <button @click="searchOrderByNumber" class="px-3 py-1.5 rounded-full bg-stone-800 text-white text-xs font-bold flex-shrink-0">找訂單</button>
+        </div>
+
         <nav class="flex lg:hidden bg-stone-100 p-1 gap-1 border-b border-stone-200 flex-shrink-0 overflow-x-auto nav-scrollbar">
             <button @click="currentTab='pending'" class="flex-shrink-0 px-3 py-2 rounded-full text-sm font-bold transition-colors" :class="currentTab==='pending' ? 'bg-white shadow text-stone-800' : 'text-stone-400'">待結帳 ({{ pendingOrders.length }})<span v-if="cancelRequestedOrders.length" class="ml-1 text-amber-600">· 取消 {{ cancelRequestedOrders.length }}</span></button>
             <button @click="currentTab='processing'" class="flex-shrink-0 px-3 py-2 rounded-full text-sm font-bold transition-colors" :class="currentTab==='processing' ? 'bg-white shadow text-stone-800' : 'text-stone-400'">製作中 ({{ processingOrders.length }})</button>
@@ -161,7 +168,7 @@
                             </div>
                         </article>
                     </div>
-                    <article v-for="order in pendingOrders" :key="order.key" class="p-3 border rounded-lg shadow-sm" :class="order.isAddon ? 'bg-yellow-50/50 border-yellow-200' : 'bg-white border-stone-100'">
+                    <article v-for="order in pendingOrders" :key="order.key" :id="'order-' + order.key" class="p-3 border rounded-lg shadow-sm" :class="[order.isAddon ? 'bg-yellow-50/50 border-yellow-200' : 'bg-white border-stone-100', highlightedOrderKey === order.key ? 'ring-4 ring-amber-400' : '']">
                         <div>
                             <div class="flex items-center gap-1.5 mb-2 pb-2 border-b border-dashed border-stone-100 flex-nowrap min-w-0">
                                 <span class="font-bold text-lg text-stone-800 whitespace-nowrap flex-shrink-0">#{{ order.number }}</span>
@@ -246,7 +253,7 @@
                 </header>
                 
                 <div class="flex-1 overflow-y-auto p-2 space-y-2">
-                    <article v-for="order in processingOrders" :key="order.key" class="p-2.5 border border-red-100 bg-red-50/20 rounded-lg shadow-sm">
+                    <article v-for="order in processingOrders" :key="order.key" :id="'order-' + order.key" class="p-2.5 border border-red-100 bg-red-50/20 rounded-lg shadow-sm" :class="highlightedOrderKey === order.key ? 'ring-4 ring-amber-400' : ''">
                         <div>
                             <div class="flex items-center gap-1.5 mb-2 pb-1.5 border-b border-red-100 flex-nowrap min-w-0">
                                 <span class="font-bold text-lg text-stone-800 whitespace-nowrap flex-shrink-0">#{{ order.number }}</span>
@@ -416,10 +423,10 @@
                     <div class="flex justify-between items-center"><span class="font-bold">訂單紀錄</span><span class="bg-stone-300 px-2 rounded-full">{{ historyOrders.length }}</span></div>
                 </header>
                 <div class="flex-1 overflow-y-auto p-2 space-y-2 bg-stone-50/50">
-                    <article v-for="order in historyOrders" :key="order.key" class="p-3 bg-white rounded-xl border border-stone-200 shadow-sm text-sm">
-                        <div class="flex justify-between items-center gap-2" :class="order.status==='archived' ? 'cursor-pointer' : ''" @click="order.status==='archived' && (expandedHistoryOrders[order.key] = !expandedHistoryOrders[order.key])"><span class="font-bold text-xl">#{{ order.number }}</span><span class="flex items-center gap-1.5 flex-shrink-0"><span v-if="order.status==='archived'" class="text-[10px] text-stone-400 font-bold">{{ expandedHistoryOrders[order.key] ? '點一下收起' : '點一下展開' }}</span><span class="text-[10px] px-2 py-1 rounded-full font-bold" :class="order.status==='done' ? 'bg-emerald-50 text-emerald-700' : 'bg-stone-100 text-stone-500'">{{ order.status==='done' ? '可取餐' : '已取餐' }}</span><button @click.stop="openOrderAmountModal(order)" class="px-2 py-1.5 rounded-full border text-sm font-bold bg-white border-stone-200 text-primary active:bg-red-50" title="點一下看明細／金額">${{ Number(order.originalTotal ?? order.total ?? 0).toLocaleString('zh-TW') }}</button></span></div>
-                        <div v-if="order.status==='done' || expandedHistoryOrders[order.key]">
-                        <div class="flex justify-between items-center mt-2 mb-3"><span class="text-xs text-stone-400">{{ order.timeString }}</span></div>
+                    <article v-for="order in historyOrders" :key="order.key" :id="'order-' + order.key" class="p-3 bg-white rounded-xl border border-stone-200 shadow-sm text-sm" :class="highlightedOrderKey === order.key ? 'ring-4 ring-amber-400' : ''">
+                        <div class="flex justify-between items-center gap-2 cursor-pointer" @click="expandedHistoryOrders[order.key] = !expandedHistoryOrders[order.key]"><span class="font-bold text-xl">#{{ order.number }}</span><span class="flex items-center gap-1.5 flex-shrink-0"><span class="text-[10px] px-2 py-1 rounded-full font-bold" :class="order.status==='done' ? 'bg-emerald-50 text-emerald-700' : 'bg-stone-100 text-stone-500'">{{ order.status==='done' ? '可取餐' : '已取餐' }}</span><button @click.stop="openOrderAmountModal(order)" class="px-2 py-1.5 rounded-full border text-sm font-bold bg-white border-stone-200 text-primary active:bg-red-50" title="點一下看明細／金額">${{ Number(order.originalTotal ?? order.total ?? 0).toLocaleString('zh-TW') }}</button><button v-if="order.status==='done'" @click.stop="archiveOrder(order)" class="px-2.5 py-1.5 rounded-full bg-emerald-600 text-white text-[11px] font-bold">確認已取餐</button><span class="material-icons-round text-stone-400 text-lg">{{ expandedHistoryOrders[order.key] ? 'expand_less' : 'expand_more' }}</span></span></div>
+                        <div v-if="expandedHistoryOrders[order.key]">
+                        <div class="flex justify-between items-center mt-2 mb-3"><span class="text-xs text-stone-400">{{ order.timeString }}</span><span v-if="order.archivedBy==='customer'" class="text-[10px] text-emerald-600 font-bold">客人自己確認取餐</span></div>
                         <div v-for="(item,idx) in (order.items||[]).filter(item => !String(item.name).includes(' [加點]'))" :key="idx" class="flex justify-between items-start gap-3 mb-2"><span class="font-bold text-base text-stone-800">{{ item.name }}<small v-if="item.options && item.options.length" class="block text-[10px] font-normal text-stone-400">{{ item.options.join('、') }}</small></span><span class="flex items-center gap-2"><b class="text-sm text-stone-700">${{ (Number(item.price) * Number(item.qty || 0)).toLocaleString('zh-TW') }}</b><b class="text-sm text-stone-500">×{{ item.qty }}</b><button v-if="getRefundedQty(order, item) < (Number(item.qty) || 0)" @click.stop="openHistoryRefundSelector(order, 'main', item)" class="text-[10px] px-2 py-1 rounded-full bg-white border border-orange-200 text-orange-600 font-bold">退費</button></span></div>
                         <div v-for="addon in getAddonPayments(order)" :key="addon.key" class="mt-3 p-3 rounded-xl bg-rose-50/60 border border-rose-100">
                             <div class="flex justify-between items-center mb-2"><b>＋ 加點單</b><span class="text-xs text-stone-400">{{ addon.timeString || '' }}</span></div>
@@ -1447,7 +1454,7 @@
 
 <script type="module">
 
-    const { createApp, ref, computed, onMounted, watch } = window.Vue || {};
+    const { createApp, ref, computed, onMounted, watch, nextTick } = window.Vue || {};
     
 
     import { getDatabase, ref as rawDbRef, onValue, get, update, set, remove, push, serverTimestamp, runTransaction } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
@@ -1670,6 +1677,25 @@ const moveCategoryDown = (idx) => {
             const prepOverviewCutoff = ref('23:59');
             const expandedServedItems = ref({});
             const expandedHistoryOrders = ref({});
+            const orderSearchNumber = ref('');
+            const highlightedOrderKey = ref(null);
+            let highlightTimer = null;
+            const searchOrderByNumber = () => {
+                const num = String(orderSearchNumber.value || '').trim();
+                if (!num) { alert('請先輸入取餐號碼。'); return; }
+                const priority = { pending: 0, paid: 1, cancel_requested: 1, done: 2, archived: 3 };
+                const matches = filteredOrders.value.filter(o => String(o.number) === num && priority[o.status] !== undefined)
+                    .sort((a, b) => (priority[a.status] - priority[b.status]) || ((b.createdAt || 0) - (a.createdAt || 0)));
+                if (!matches.length) { alert(`找不到 #${num} 這張訂單，請確認號碼。`); return; }
+                const target = matches[0];
+                if (target.status === 'pending') currentTab.value = 'pending';
+                else if (target.status === 'paid' || target.status === 'cancel_requested') currentTab.value = 'processing';
+                else { currentTab.value = 'history'; expandedHistoryOrders.value[target.key] = true; }
+                highlightedOrderKey.value = target.key;
+                if (highlightTimer) clearTimeout(highlightTimer);
+                highlightTimer = setTimeout(() => { highlightedOrderKey.value = null; }, 3000);
+                nextTick(() => { document.getElementById('order-' + target.key)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+            };
             const waitSettings = ref({ showWaitingCount: false, showEstimatedWait: false, estimatedWaitMinutes: 20 });
             const savedWaitMinutes = ref(20);
             const waitApplyScope = ref('future');
@@ -1895,6 +1921,15 @@ const moveCategoryDown = (idx) => {
                                 if (!nextPickupLookup[key]) projectionUpdates[`pickupLookup/${key}`] = null;
                             });
                             syncScheduledSlotReservations(allOrders.value).catch(error => console.warn('同步既有預定單時段容量失敗：', error));
+                            // 客人自己確認取餐後，叫號號碼自動清除（同號碼沒有其他可取餐訂單時）
+                            get(dbRef(db, 'currentCallingNumber')).then(snap => {
+                                const calling = snap.val();
+                                if (calling === null || calling === undefined || calling === '') return;
+                                const sameNumber = allOrders.value.filter(o => String(o.number) === String(calling));
+                                if (sameNumber.some(o => o.status === 'archived') && !sameNumber.some(o => o.status === 'done')) {
+                                    set(dbRef(db, 'currentCallingNumber'), null).catch(() => {});
+                                }
+                            }).catch(() => {});
                             if (Object.keys(projectionUpdates).length) {
                                 const queueSnapshotToSave = nextPublicQueue;
                                 const trackingSnapshotToSave = nextPublicTracking;
@@ -2042,7 +2077,7 @@ const moveCategoryDown = (idx) => {
                 return aTime - bTime || (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0);
             }));
             const scheduledOrders = computed(() => filteredOrders.value.filter(o => !o.isAddon && o.isScheduledOrder === true && ['paid', 'cancel_requested'].includes(o.status)).sort((a,b) => Number(a.estimatedPickupAt || 0) - Number(b.estimatedPickupAt || 0)));
-            const historyOrders = computed(() => filteredOrders.value.filter(o => o.status === 'done' || o.status === 'archived').sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)));
+            const historyOrders = computed(() => filteredOrders.value.filter(o => o.status === 'done' || o.status === 'archived').sort((a,b)=> (a.status===b.status ? (b.createdAt||0)-(a.createdAt||0) : (a.status==='done' ? -1 : 1))));
             const readyToPickupOrders = computed(() => filteredOrders.value.filter(o => o.status === 'done').sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)));
             const cancelledOrders = computed(() => filteredOrders.value.filter(o => o.status === 'cancelled').sort((a,b)=>(Number(b.cancelledAt || b.lastRefundCompletedAt || b.createdAt || 0) - Number(a.cancelledAt || a.lastRefundCompletedAt || a.createdAt || 0))));
             const refundOrders = computed(() => filteredOrders.value.filter(o => getRefundRecords(o).length > 0).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)));
@@ -3839,7 +3874,7 @@ ${itemSummary || '取消品項'}
             const archiveOrder = async (order) => {
                 if (order.status !== 'done' || getPendingRefundAmount(order) > 0) { alert('尚有退款未完成，這張單還不能完成。'); return; }
                 if (!confirm(`確認 #${order.number} 已經取餐完成？`)) return;
-                await update(dbRef(db), { [`orders/${order.key}/status`]: 'archived', [`orders/${order.key}/archivedAt`]: serverTimestamp() });
+                await update(dbRef(db), { [`orders/${order.key}/status`]: 'archived', [`orders/${order.key}/archivedAt`]: serverTimestamp(), [`orders/${order.key}/archivedBy`]: 'staff' });
                 if (!await releaseScheduledSlotReservation(order)) alert('訂單已完成，但預定名額沒有空出來，請稍後再試。');
                 const current = await get(dbRef(db, 'currentCallingNumber'));
                 if (String(current.val()) === String(order.number)) await set(dbRef(db, 'currentCallingNumber'), null);
@@ -4436,7 +4471,7 @@ const toggleItemReady = (order, itemIndex) => changeItemServed(order, itemIndex,
                 posCartCount, posCartTotal, addPosCart, confirmPosAddOptions, handlePosSelect, isPosOptionSelected, increasePosCart, decreasePosCart, removePosCartItem, clearPosCart, handlePosPhoneSuffixInput, isPosSubmitting, submitPosOrder, updateOrderNote,
                 showPosTrackingQr, posTrackingQrDataUrl, posTrackingNumber,
                 openOrderTrackingQr,
-                recallOrder, marqueeSettings, showPrepStats, preparationStats, prepOverviewCutoff, expandedPrepItems, togglePrepItem, expandedServedItems, expandedHistoryOrders, prepAlertRules, addPrepAlertRule, removePrepAlertRule, togglePrepAlertProduct, getPrepAlertRuleCount,
+                recallOrder, marqueeSettings, showPrepStats, preparationStats, prepOverviewCutoff, expandedPrepItems, togglePrepItem, expandedServedItems, expandedHistoryOrders, orderSearchNumber, highlightedOrderKey, searchOrderByNumber, prepAlertRules, addPrepAlertRule, removePrepAlertRule, togglePrepAlertProduct, getPrepAlertRuleCount,
                 showSearchModal, searchQuery, searchStatus, searchResults, isMenuCompactMode, selectedMenuCategory, filteredMenuSettings, inactiveMenuSettings, moveMenuUpFiltered, moveMenuDownFiltered, moveCategoryUp, moveCategoryDown, scrollToTop,
                 activeCategoryTab, isMenuNoticeOpen, checkoutSettings, checkoutGroups, sharedImageLibrary, showImagePicker, imagePickerTarget, newLibraryImage, imageLibraryMessage, openImagePicker, closeImagePicker, selectLibraryImage, addLibraryImage, copyImageUrl, deleteLibraryImage, addCheckoutGroup, removeCheckoutGroup, addCheckoutGroupOption, removeCheckoutGroupOption, activeCheckoutOptions, checkoutOptionGroups, posSelectedCheckoutOptions, togglePosCheckoutOption, posFinalTotal, isPosCheckoutOptionsOpen, isPosModalOpen, isPosCheckoutView, posAddonParent, openPosAddon, isConnected,
             };
