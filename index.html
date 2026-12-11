@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v1.2 2026-12-10 修改：訂單被店家取消或清空時，顧客畫面自動回到首頁 -->
 <!-- v1.1 2026-12-10 修改：送單防重複、末三碼鎖定與取餐號順延規則、訂單畫面監聽修正、台灣時間校正、固定 Vue 版本、移除 hover 效果 -->
 <html lang="zh-TW">
 <head>
@@ -624,6 +625,28 @@
             let myAddonUnsubscribe = null;
             const stopMyOrderListener = () => { if (myOrderUnsubscribe) { myOrderUnsubscribe(); myOrderUnsubscribe = null; } };
             const stopMyAddonListener = () => { if (myAddonUnsubscribe) { myAddonUnsubscribe(); myAddonUnsubscribe = null; } };
+            // 訂單已不存在（店家取消、清空訂單）時，讓顧客畫面回到首頁，不再停在等待畫面
+            let suppressOrderGoneNotice = false;
+            const handleMyOrderGone = () => {
+                const wasActive = !!(myOrder.value && !myOrderFromNumberTracking.value && ['pending', 'paid', 'cancel_requested'].includes(myOrder.value.status));
+                stopMyOrderListener();
+                stopMyAddonListener();
+                myOrder.value = null;
+                myAddonOrder.value = null;
+                localStorage.removeItem(storageKey('market_order_key'));
+                localStorage.removeItem(storageKey('market_addon_key'));
+                if (isAppending.value) cart.value = {};
+                isAppending.value = false;
+                isConfirming.value = false;
+                showPickupModal.value = false;
+                hasEnteredShop.value = false;
+                if (wasActive && !suppressOrderGoneNotice) alert('這筆訂單已由店家取消或結束，如有疑問請洽店家人員。');
+            };
+            const handleMyAddonGone = () => {
+                stopMyAddonListener();
+                myAddonOrder.value = null;
+                localStorage.removeItem(storageKey('market_addon_key'));
+            };
             const isAppending = ref(false);
             const checkoutOptions = ref([]);
             const selectedCheckoutOptions = ref([]);
@@ -755,12 +778,11 @@
                                 myOrder.value = { ...data, key: snapshot.key };
                                 hasEnteredShop.value = true;
                             } else {
-                                myOrder.value = null;
-                                localStorage.removeItem(storageKey('market_order_key'));
+                                handleMyOrderGone();
                             }
                         }, error => {
-                            console.warn('讀取舊訂單失敗（可能是尚未綁定顧客 UID 的舊訂單）：', error);
-                            localStorage.removeItem(storageKey('market_order_key'));
+                            console.warn('讀取訂單失敗（訂單可能已被取消、清空，或為舊版訂單）：', error);
+                            handleMyOrderGone();
                         });
                     }
                     const savedAddonKey = localStorage.getItem(storageKey('market_addon_key'));
@@ -769,10 +791,10 @@
                         myAddonUnsubscribe = onValue(dbRef(db, `orders/${savedAddonKey}`), (snapshot) => {
                             const data = snapshot.val();
                             if (data && data.ownerUid === customerUid.value) myAddonOrder.value = { ...data, key: snapshot.key };
-                            else { myAddonOrder.value = null; localStorage.removeItem(storageKey('market_addon_key')); }
+                            else handleMyAddonGone();
                         }, error => {
-                            console.warn('讀取舊加點單失敗（可能是尚未綁定顧客 UID 的舊訂單）：', error);
-                            localStorage.removeItem(storageKey('market_addon_key'));
+                            console.warn('讀取加點單失敗（加點單可能已併入主單或已被取消）：', error);
+                            handleMyAddonGone();
                         });
                     }
                 }
@@ -1079,7 +1101,10 @@
                     myAddonUnsubscribe = onValue(dbRef(db, `orders/${newRef.key}`), (snapshot) => {
                         const data = snapshot.val();
                         if (data) myAddonOrder.value = { ...data, key: snapshot.key };
-                        else { myAddonOrder.value = null; localStorage.removeItem(storageKey('market_addon_key')); }
+                        else handleMyAddonGone();
+                    }, error => {
+                        console.warn('讀取加點單失敗（加點單可能已併入主單或已被取消）：', error);
+                        handleMyAddonGone();
                     });
                     isAppending.value = false; cart.value = {}; isConfirming.value = false; isSubmitting.value = false;
                     return; 
@@ -1128,9 +1153,11 @@
                     if (data) {
                         myOrder.value = { ...data, key: snapshot.key };
                     } else {
-                        myOrder.value = null;
-                        localStorage.removeItem(storageKey('market_order_key'));
+                        handleMyOrderGone();
                     }
+                }, error => {
+                    console.warn('讀取訂單失敗（訂單可能已被取消或清空）：', error);
+                    handleMyOrderGone();
                 });
             };
 
@@ -1178,6 +1205,7 @@
             const cancelOrder = async () => {
                 if (myOrderFromNumberTracking.value || !myOrder.value?.key || myOrder.value.status !== 'pending') return;
                 if (confirm('確定要直接取消這筆尚未付款的訂單嗎？取消後將直接移除訂單。')) {
+                    suppressOrderGoneNotice = true;
                     try {
                         await remove(dbRef(db, `orders/${myOrder.value.key}`));
                         myOrder.value = null;
@@ -1185,6 +1213,8 @@
                         hasEnteredShop.value = false;
                     } catch (error) {
                         alert('取消訂單失敗，請確認網路後再試一次。');
+                    } finally {
+                        suppressOrderGoneNotice = false;
                     }
                 }
             };
