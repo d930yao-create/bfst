@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v1.3 2026-12-11 修改：首頁叫號區改為滿寬雙欄資訊卡（預估等候／製作中單數同一格）、叫號區不再留大空白；訂單追蹤頁取餐時間卡改為單一時間＋延遲一行、移出訂單卡片與下方區塊對齊；保留畫面卡片兩列圖示對齊；店內公告按鈕改短 -->
 <!-- v1.2 2026-12-10 修改：訂單被店家取消或清空時，顧客畫面自動回到首頁 -->
 <!-- v1.1 2026-12-10 修改：送單防重複、末三碼鎖定與取餐號順延規則、訂單畫面監聽修正、台灣時間校正、固定 Vue 版本、移除 hover 效果 -->
 <html lang="zh-TW">
@@ -100,7 +101,7 @@
                         </span>
                         <button @click="isAnnounceExpanded = !isAnnounceExpanded" class="text-[11px] text-brick font-bold flex items-center gap-1 bg-white/90 px-2.5 py-0.5 rounded-full border border-red-200 shadow-xs active:scale-95 transition-all">
                             <span class="material-icons-round text-[13px] text-brick/80">unfold_more</span>
-                            <span>{{ isAnnounceExpanded ? '上下滑動 · 收合' : '上下滑動觀看 · 點擊放大' }}</span>
+                            <span>{{ isAnnounceExpanded ? '收合' : '點擊放大' }}</span>
                         </button>
                     </div>
 
@@ -127,17 +128,18 @@
             </div>
 
             <!-- 叫號區 & 製作中單數 -->
-            <div class="mt-auto pt-8 pb-6 text-center animate-[slideUp_0.5s_ease-out] flex flex-col items-center">
+            <div class="w-full max-w-sm mt-8 pt-2 pb-6 text-center animate-[slideUp_0.5s_ease-out] flex flex-col items-center">
                 <p class="text-sm text-stone-400 mb-1 tracking-[0.2em] uppercase">現在叫號</p>
                 <p class="text-6xl font-bold text-stone-300 serif mb-3">#{{ currentCallingNumber || '--' }}</p>
-                <div v-if="waitSettings.showEstimatedWait" class="flex flex-wrap justify-center gap-2 mb-3">
-                    <span class="px-3 py-1.5 rounded-full bg-amber-50 border border-amber-100 text-amber-800 text-xs font-bold">預估等候約 {{ Number(waitSettings.estimatedWaitMinutes) || 0 }} 分鐘</span>
-                </div>
-                
-                <!-- 🔥 製作中單數移至叫號區下方 -->
-                <div v-if="marqueeData.showCount" class="inline-flex items-center gap-1.5 px-4 py-2 bg-red-50 border border-red-100 rounded-full text-brick text-xs font-bold shadow-sm animate-[fadeIn_0.5s_ease-out]">
-                    <span class="material-icons-round text-sm">local_fire_department</span>
-                    目前還有 {{ marqueeData.count }} 張單製作中
+                <div v-if="waitSettings.showEstimatedWait || marqueeData.showCount" class="w-full grid rounded-2xl bg-amber-50 border border-amber-100 overflow-hidden" :class="(waitSettings.showEstimatedWait && marqueeData.showCount) ? 'grid-cols-2 divide-x divide-amber-100' : 'grid-cols-1'">
+                    <div v-if="waitSettings.showEstimatedWait" class="py-3 px-2">
+                        <p class="text-[10px] font-bold text-amber-600 tracking-widest">預估等候</p>
+                        <p class="text-base font-bold text-amber-800 mt-0.5">約 {{ Number(waitSettings.estimatedWaitMinutes) || 0 }} 分鐘</p>
+                    </div>
+                    <div v-if="marqueeData.showCount" class="py-3 px-2">
+                        <p class="text-[10px] font-bold text-amber-600 tracking-widest">製作中單數</p>
+                        <p class="text-base font-bold text-amber-800 mt-0.5">{{ marqueeData.count }} 張單</p>
+                    </div>
                 </div>
             </div>
             
@@ -259,23 +261,21 @@
                             <p class="text-[10px] leading-tight" :class="getProgressStep(myOrder.status) >= idx ? 'font-bold text-stone-700' : 'text-stone-400'">{{ step.label }}</p>
                         </div>
                     </div>
-                    <div v-if="waitSettings.showEstimatedWait && myOrder.estimatedPickupAt && !['done','archived','cancelled'].includes(myOrder.status)" class="mt-3 p-3 rounded-xl bg-amber-50 border border-amber-100 text-center">
-                        <template v-if="Number(myOrder.estimatedPickupAt) > Number(myOrder.originalPickupAt || myOrder.estimatedPickupAt)">
-                            <p class="text-[10px] text-stone-500 font-bold">原預計取餐時間</p>
-                            <p class="text-sm font-bold text-stone-500 line-through">{{ formatPickupTime(myOrder.originalPickupAt) }}</p>
-                            <p class="text-[10px] text-amber-700 font-bold mt-2">最新預計取餐時間</p>
-                            <p class="text-xl font-bold text-amber-900">{{ formatPickupTime(myOrder.estimatedPickupAt) }}</p>
-                            <p class="text-xs font-bold text-orange-700 mt-1">延遲 {{ Math.max(1, Math.round((Number(myOrder.estimatedPickupAt) - Number(myOrder.originalPickupAt)) / 60000)) }} 分鐘</p>
-                            <p class="text-[11px] text-stone-500 mt-2">目前訂單較多，製作時間稍有延遲，感謝您的耐心等候。</p>
-                        </template>
-                        <template v-else>
-                            <p class="text-[10px] text-amber-700 font-bold">預計取餐時間</p>
-                            <p class="text-lg font-bold text-amber-900">{{ formatPickupTime(myOrder.estimatedPickupAt) }}</p>
-                        </template>
-                        <p v-if="pickupTimeUpdated" class="text-xs text-emerald-700 font-bold mt-1">取餐時間已更新</p>
-                    </div>
                     <div v-if="myOrder.status === 'cancel_requested'" class="mt-4 p-3 bg-amber-50 text-amber-800 rounded-xl text-xs leading-relaxed">已收到您的取消申請，店員確認後會更新結果，請稍候。</div>
                     <div v-if="myOrder.status === 'cancelled'" class="mt-4 p-3 bg-stone-100 text-stone-600 rounded-xl text-xs">這筆訂單已取消，若要重新購買，請返回首頁重新點餐。</div>
+                </div>
+
+                <div v-if="myOrder && waitSettings.showEstimatedWait && myOrder.estimatedPickupAt && !['done','archived','cancelled'].includes(myOrder.status)" class="mb-5 p-4 rounded-2xl bg-amber-50 border border-amber-100 text-center shadow-sm">
+                    <template v-if="Number(myOrder.estimatedPickupAt) > Number(myOrder.originalPickupAt || myOrder.estimatedPickupAt)">
+                        <p class="text-[10px] text-amber-700 font-bold">預計取餐時間</p>
+                        <p class="text-2xl font-bold text-amber-900">{{ formatPickupTime(myOrder.estimatedPickupAt) }}</p>
+                        <p class="text-xs font-bold text-orange-700 mt-1">原預計 {{ formatPickupTime(myOrder.originalPickupAt) }}，延遲 {{ Math.max(1, Math.round((Number(myOrder.estimatedPickupAt) - Number(myOrder.originalPickupAt)) / 60000)) }} 分鐘</p>
+                    </template>
+                    <template v-else>
+                        <p class="text-[10px] text-amber-700 font-bold">預計取餐時間</p>
+                        <p class="text-2xl font-bold text-amber-900">{{ formatPickupTime(myOrder.estimatedPickupAt) }}</p>
+                    </template>
+                    <p v-if="pickupTimeUpdated" class="text-xs text-emerald-700 font-bold mt-1">取餐時間已更新</p>
                 </div>
 
                 <div v-if="myAddonOrder && myAddonOrder.status === 'pending'" class="mb-4 p-4 bg-orange-50 rounded-xl border border-orange-100 relative overflow-hidden">
@@ -306,14 +306,14 @@
 
                 <div v-if="(!isTrackedNumberCalled && myOrder?.status !== 'done')" class="bg-orange-50/50 border border-orange-100 p-4 rounded-xl mb-6">
                     <div class="flex items-start gap-3">
-                        <span class="material-icons-round text-orange-400 text-xl mt-0.5">screen_lock_portrait</span>
+                        <span class="material-icons-round text-orange-400 text-xl mt-0.5 w-6 text-center flex-shrink-0">screen_lock_portrait</span>
                         <div class="text-sm text-stone-500 leading-relaxed min-w-0">
                             <p class="font-bold text-stone-600 mb-0.5">請保留此畫面勿關閉</p>
                             <p>完成時將自動跳出提醒，關閉視窗可能會錯過取餐通知喔！</p>
                         </div>
                     </div>
-                    <div v-if="brandInfo.waitReminder" class="mt-3 pt-3 border-t border-orange-100 flex items-start gap-2">
-                        <span class="material-icons-round text-stone-400 text-base mt-0.5 flex-shrink-0">hourglass_empty</span>
+                    <div v-if="brandInfo.waitReminder" class="mt-3 pt-3 border-t border-orange-100 flex items-start gap-3">
+                        <span class="material-icons-round text-stone-400 text-xl mt-0.5 w-6 text-center flex-shrink-0">hourglass_empty</span>
                         <div class="text-sm text-stone-500 leading-relaxed min-w-0">
                             <p class="font-bold text-stone-600 mb-0.5">小提醒</p>
                             <p class="whitespace-pre-line">{{ brandInfo.waitReminder }}</p>

@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v1.6 2026-12-11 修改：訂單卡片標頭改為單行不換行（單號／下單／取餐／預定／QR 同一列，明細與狀態標籤移到第二列）；叫號按鈕改短為「叫號」；低庫存有新品項時自動跳出提醒（上方低庫存按鈕仍可隨時查看） -->
 <!-- v1.5 2026-12-11 修改：訂單卡片重新排版（紅色 X 移進卡片內、單號與下單時間同一行、取餐時間欄位收窄）、按鈕全部改圓；每月封存改為跳出下載按鈕（iPhone 自動下載會被擋）；已出餐訂單可單品退費、有待退款時不可作廢 -->
 <!-- v1.4 2026-12-10 修改：整單取消後禁單品退款並標示已整單取消、已整單取消的單按紅色 X 會擋下不重複取消；每月自動封存＋Excel 一檔四頁；已出餐「刪除」改「作廢」留紀錄；明細／金額按鈕不顯示付款方式、改顯示在明細內；紅色 X 按鈕改回圓形 -->
 <!-- v1.3 2026-12-10 修改：按鈕統一圓角、訂單卡片第一行精簡（付款方式收進明細／金額、移除重複狀態標籤） -->
@@ -152,27 +153,23 @@
                     </div>
                     <article v-for="order in pendingOrders" :key="order.key" class="p-3 border rounded-lg shadow-sm" :class="order.isAddon ? 'bg-yellow-50/50 border-yellow-200' : 'bg-white border-stone-100'">
                         <div>
-                            <div class="flex flex-wrap justify-between items-center gap-x-2 gap-y-1 mb-2">
-                                <div class="flex items-center gap-2 min-w-0">
-                                    <button @click.stop.prevent="deleteOrder(order)" class="w-7 h-7 rounded-full bg-red-500 text-white flex items-center justify-center shadow-sm flex-shrink-0 active:scale-90 touch-manipulation">
-                                        <span class="material-icons-round text-base pointer-events-none">close</span>
-                                    </button>
-                                    <span class="font-bold text-xl text-stone-800 whitespace-nowrap">#{{ order.number }}</span>
-                                    <span v-if="order.isAddon" class="text-[10px] bg-orange-100 text-orange-600 px-2 py-1 rounded-full">加點單</span>
-                                    <span class="text-[11px] text-stone-400 whitespace-nowrap">下單 {{ order.timeString }}</span>
+                            <div class="flex items-center gap-1.5 mb-2 flex-nowrap min-w-0">
+                                <button @click.stop.prevent="deleteOrder(order)" class="w-7 h-7 rounded-full bg-red-500 text-white flex items-center justify-center shadow-sm flex-shrink-0 active:scale-90 touch-manipulation">
+                                    <span class="material-icons-round text-base pointer-events-none">close</span>
+                                </button>
+                                <span class="font-bold text-lg text-stone-800 whitespace-nowrap flex-shrink-0">#{{ order.number }}</span>
+                                <span class="text-[11px] text-stone-400 whitespace-nowrap flex-shrink-0">下單 {{ order.timeString }}</span>
+                                <div v-if="!order.isAddon" class="flex items-center gap-1 min-w-0" @click.stop>
+                                    <label class="text-[10px] text-stone-400 flex-shrink-0">取餐</label>
+                                    <select v-if="order.isScheduledOrder || order.pickupTimeLocked" :value="formatPickupTimeInput(order.estimatedPickupAt)" @change="saveOrderPickupTime(order, $event.target.value)" class="min-w-0 w-[68px] bg-stone-50 border border-stone-200 rounded-md px-1 py-1.5 text-[11px]"><option v-for="slot in scheduledTimeSelectOptions(order)" :key="slot" :value="slot">{{ slot }}</option></select><input v-else type="time" step="60" :value="formatPickupTimeInput(order.estimatedPickupAt)" @change="saveOrderPickupTime(order, $event.target.value)" class="min-w-0 w-[68px] bg-stone-50 border border-stone-200 rounded-md px-1 py-1.5 text-[11px]">
+                                    <button v-if="!order.pickupTimeLocked" @click="lockOrderPickupTime(order)" class="px-1.5 py-1.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold whitespace-nowrap flex-shrink-0">預定時間</button>
+                                    <button v-else @click="unlockOrderPickupTime(order)" class="px-1.5 py-1.5 rounded-full bg-stone-100 text-stone-600 text-[10px] font-bold whitespace-nowrap flex-shrink-0">解除預定</button>
                                 </div>
-                                <div class="flex items-center gap-1"><button v-if="order.trackingToken" @click.stop="openOrderTrackingQr(order)" class="p-1.5 rounded-full bg-white border border-stone-200 text-stone-500" title="顯示訂單追蹤 QR Code"><span class="material-icons-round text-sm">qr_code_2</span></button><span v-if="order.isScheduledOrder" class="text-[10px] bg-amber-100 text-amber-800 px-2 py-1 rounded-full font-bold">預定單</span><span v-if="isPickupTimeLate(order)" class="text-[10px] bg-red-100 text-red-700 px-2 py-1 rounded-full font-bold">已到取餐時間</span></div>
+                                <button v-if="order.trackingToken" @click.stop="openOrderTrackingQr(order)" class="ml-auto p-1.5 rounded-full bg-white border border-stone-200 text-stone-500 flex-shrink-0" title="顯示訂單追蹤 QR Code"><span class="material-icons-round text-sm">qr_code_2</span></button>
                             </div>
                             <div class="flex justify-between items-center gap-2 border-b border-dashed border-stone-100 pb-2 mb-2">
-                                <div class="min-w-0 flex-1">
-                                    <div v-if="!order.isAddon" class="flex items-center gap-1.5" @click.stop>
-                                        <label class="text-[10px] text-stone-400 flex-shrink-0">取餐</label>
-                                        <select v-if="order.isScheduledOrder || order.pickupTimeLocked" :value="formatPickupTimeInput(order.estimatedPickupAt)" @change="saveOrderPickupTime(order, $event.target.value)" class="min-w-0 w-20 bg-stone-50 border border-stone-200 rounded-md px-2 py-1.5 text-[11px]"><option v-for="slot in scheduledTimeSelectOptions(order)" :key="slot" :value="slot">{{ slot }}</option></select><input v-else type="time" step="60" :value="formatPickupTimeInput(order.estimatedPickupAt)" @change="saveOrderPickupTime(order, $event.target.value)" class="min-w-0 w-20 bg-stone-50 border border-stone-200 rounded-md px-2 py-1.5 text-[11px]">
-                                        <button v-if="!order.pickupTimeLocked" @click="lockOrderPickupTime(order)" class="px-2 py-1.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold whitespace-nowrap">預定時間</button>
-                                        <button v-else @click="unlockOrderPickupTime(order)" class="px-2 py-1.5 rounded-full bg-stone-100 text-stone-600 text-[10px] font-bold whitespace-nowrap">解除預定</button>
-                                    </div>
-                                </div>
                                 <button @click.stop="openOrderAmountModal(order)" class="flex-shrink-0 text-xs font-bold text-primary border border-primary/20 bg-primary/5 rounded-full px-2.5 py-2">明細／金額 ${{ Number(order.originalTotal ?? order.total ?? 0).toLocaleString('zh-TW') }}</button>
+                                <div class="flex items-center gap-1 flex-wrap justify-end min-w-0"><span v-if="order.isAddon" class="text-[10px] bg-orange-100 text-orange-600 px-2 py-1 rounded-full whitespace-nowrap">加點單</span><span v-if="order.isScheduledOrder" class="text-[10px] bg-amber-100 text-amber-800 px-2 py-1 rounded-full font-bold whitespace-nowrap">預定單</span><span v-if="isPickupTimeLate(order)" class="text-[10px] bg-red-100 text-red-700 px-2 py-1 rounded-full font-bold whitespace-nowrap">已到取餐時間</span></div>
                             </div>
                             <div class="mt-2 space-y-1">
                                 <div v-for="(item, idx) in order.items" :key="item.uid || idx" class="flex justify-between items-start">
@@ -246,26 +243,19 @@
                 <div class="flex-1 overflow-y-auto p-2 space-y-2">
                     <article v-for="order in processingOrders" :key="order.key" class="p-2.5 border border-red-100 bg-red-50/20 rounded-lg shadow-sm">
                         <div>
-                            <div class="flex flex-wrap justify-between items-center gap-x-2 gap-y-1 mb-2 pb-1.5 border-b border-red-100">
+                            <div class="flex items-center gap-1.5 mb-2 pb-1.5 border-b border-red-100 flex-nowrap min-w-0">
                                 <button v-if="!order.cancelAllRequested" @click.stop.prevent="deleteOrder(order)" class="w-7 h-7 rounded-full bg-red-500 text-white flex items-center justify-center shadow-sm flex-shrink-0 active:scale-90 touch-manipulation">
                                     <span class="material-icons-round text-base pointer-events-none">close</span>
                                 </button>
-                                <div class="flex items-start gap-2 min-w-0">
-                                    <div class="min-w-0">
-                                        <div class="flex items-baseline gap-2"><span class="font-bold text-lg text-stone-800">#{{ order.number }}</span><span class="text-[11px] text-stone-400">下單 {{ order.timeString }}</span></div>
-                                        <div v-if="!order.isAddon" class="mt-1 flex items-center gap-1.5" @click.stop>
-                                            <label class="text-[10px] text-stone-400 flex-shrink-0">取餐</label>
-                                            <select v-if="order.isScheduledOrder || order.pickupTimeLocked" :value="formatPickupTimeInput(order.estimatedPickupAt)" @change="saveOrderPickupTime(order, $event.target.value)" class="w-20 bg-white border border-red-100 rounded-md px-2 py-1 text-[11px]"><option v-for="slot in scheduledTimeSelectOptions(order)" :key="slot" :value="slot">{{ slot }}</option></select><input v-else type="time" step="60" :value="formatPickupTimeInput(order.estimatedPickupAt)" @change="saveOrderPickupTime(order, $event.target.value)" class="w-20 bg-white border border-red-100 rounded-md px-2 py-1 text-[11px]">
-                                            <button v-if="!order.pickupTimeLocked" @click="lockOrderPickupTime(order)" class="px-2 py-1 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold whitespace-nowrap">預定時間</button>
-                                            <button v-else @click="unlockOrderPickupTime(order)" class="px-2 py-1 rounded-full bg-stone-100 text-stone-600 text-[10px] font-bold whitespace-nowrap">解除預定</button>
-                                        </div>
-                                    </div>
+                                <span class="font-bold text-lg text-stone-800 whitespace-nowrap flex-shrink-0">#{{ order.number }}</span>
+                                <span class="text-[11px] text-stone-400 whitespace-nowrap flex-shrink-0">下單 {{ order.timeString }}</span>
+                                <div v-if="!order.isAddon" class="flex items-center gap-1 min-w-0" @click.stop>
+                                    <label class="text-[10px] text-stone-400 flex-shrink-0">取餐</label>
+                                    <select v-if="order.isScheduledOrder || order.pickupTimeLocked" :value="formatPickupTimeInput(order.estimatedPickupAt)" @change="saveOrderPickupTime(order, $event.target.value)" class="min-w-0 w-[68px] bg-white border border-red-100 rounded-md px-1 py-1 text-[11px]"><option v-for="slot in scheduledTimeSelectOptions(order)" :key="slot" :value="slot">{{ slot }}</option></select><input v-else type="time" step="60" :value="formatPickupTimeInput(order.estimatedPickupAt)" @change="saveOrderPickupTime(order, $event.target.value)" class="min-w-0 w-[68px] bg-white border border-red-100 rounded-md px-1 py-1 text-[11px]">
+                                    <button v-if="!order.pickupTimeLocked" @click="lockOrderPickupTime(order)" class="px-1.5 py-1 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold whitespace-nowrap flex-shrink-0">預定時間</button>
+                                    <button v-else @click="unlockOrderPickupTime(order)" class="px-1.5 py-1 rounded-full bg-stone-100 text-stone-600 text-[10px] font-bold whitespace-nowrap flex-shrink-0">解除預定</button>
                                 </div>
-                                <div class="flex items-center gap-1.5 flex-shrink-0">
-                                    <button v-if="order.trackingToken" @click.stop="openOrderTrackingQr(order)" class="p-1.5 rounded-full bg-white border border-red-100 text-primary" title="顯示訂單追蹤 QR Code"><span class="material-icons-round text-sm">qr_code_2</span></button>
-                                    <span v-if="order.scheduledWasPromoted" class="text-[10px] px-2 py-1 rounded-full font-bold bg-amber-100 text-amber-800">預定單轉入製作</span>
-                                    <span v-if="order.status === 'cancel_requested'" class="text-[10px] px-2 py-1 rounded-full font-bold bg-amber-100 text-amber-800">取消申請中</span><span v-if="order.cancelAllRequested" class="text-[10px] px-2 py-1 rounded-full font-bold bg-stone-200 text-stone-600">已整單取消</span>
-                                </div>
+                                <button v-if="order.trackingToken" @click.stop="openOrderTrackingQr(order)" class="ml-auto p-1.5 rounded-full bg-white border border-red-100 text-primary flex-shrink-0" title="顯示訂單追蹤 QR Code"><span class="material-icons-round text-sm">qr_code_2</span></button>
                             </div>
                             <div v-if="order.status === 'cancel_requested'" class="mb-2 p-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800 font-bold">
                                 顧客已提出取消申請，請先確認取消或駁回，再繼續製作。
@@ -277,8 +267,10 @@
                             <div class="mb-2 flex justify-between items-center gap-2">
                                 <button @click.stop="openOrderAmountModal(order)" class="px-3 py-2 rounded-full bg-white border border-red-100 text-xs font-bold text-primary active:bg-red-50">明細／金額 ${{ Number(order.originalTotal ?? order.total ?? 0).toLocaleString('zh-TW') }}</button>
                                 <div class="flex items-center gap-1 flex-wrap justify-end">
-                                    <span v-if="order.isScheduledOrder" class="text-[10px] px-2 py-1 rounded-full bg-amber-100 text-amber-800 font-bold">預定單・{{ formatPickupTime(order.estimatedPickupAt) }}</span>
-                                    <span v-if="isPickupTimeLate(order)" class="text-[10px] px-2 py-1 rounded-full bg-red-100 text-red-700 font-bold">已到取餐時間</span>
+                                    <span v-if="order.scheduledWasPromoted" class="text-[10px] px-2 py-1 rounded-full font-bold bg-amber-100 text-amber-800 whitespace-nowrap">預定單轉入製作</span>
+                                    <span v-if="order.status === 'cancel_requested'" class="text-[10px] px-2 py-1 rounded-full font-bold bg-amber-100 text-amber-800 whitespace-nowrap">取消申請中</span><span v-if="order.cancelAllRequested" class="text-[10px] px-2 py-1 rounded-full font-bold bg-stone-200 text-stone-600 whitespace-nowrap">已整單取消</span>
+                                    <span v-if="order.isScheduledOrder" class="text-[10px] px-2 py-1 rounded-full bg-amber-100 text-amber-800 font-bold whitespace-nowrap">預定單・{{ formatPickupTime(order.estimatedPickupAt) }}</span>
+                                    <span v-if="isPickupTimeLate(order)" class="text-[10px] px-2 py-1 rounded-full bg-red-100 text-red-700 font-bold whitespace-nowrap">已到取餐時間</span>
                                 </div>
                             </div>
                             <div class="space-y-0.5">
@@ -370,7 +362,7 @@
                                     :disabled="!canCompleteOrder(order)"
                                     :class="!canCompleteOrder(order) ? 'opacity-40 cursor-not-allowed' : ''">
                                     <span class="material-icons-round text-base">campaign</span>
-                                    {{ getPendingRefundAmount(order) > 0 ? '退款尚未完成，暫不可出餐結案' : (order.status === 'cancel_requested' ? '請先處理取消申請' : '叫號並結案・整筆出餐') }}
+                                    {{ getPendingRefundAmount(order) > 0 ? '退款尚未完成，暫不可出餐結案' : (order.status === 'cancel_requested' ? '請先處理取消申請' : '叫號') }}
                                 </button>
                             </div>
                         </div>
@@ -1506,6 +1498,16 @@ const toggleMenuItemActive = (item) => {
 const lowStockItems = computed(() => menuSettings.value.filter(item =>
     (item.active !== false || item.stockAutoDisabled === true) && item.stock !== null && item.stock !== undefined && item.stock !== '' && Number(item.stock) >= 0 && Number(item.stock) <= 5
 ));
+const lowStockNotifiedKeys = ref(new Set());
+watch(lowStockItems, (items) => {
+    const list = items || [];
+    const currentKeys = new Set(list.map(item => item.id || item.name));
+    lowStockNotifiedKeys.value.forEach(key => { if (!currentKeys.has(key)) lowStockNotifiedKeys.value.delete(key); });
+    const fresh = list.filter(item => !lowStockNotifiedKeys.value.has(item.id || item.name));
+    if (!fresh.length) return;
+    fresh.forEach(item => lowStockNotifiedKeys.value.add(item.id || item.name));
+    showLowStockModal.value = true;
+});
 
  
 const getOrderItemStock = (orderItem) => {
