@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v1.5 2026-12-11 修改：叫號（done）後前台不能加點，「我想加點」只在待結帳／製作中顯示；開始加點與送出加點時也會擋下已叫號的訂單 -->
 <!-- v1.4 2026-12-11 修改：加點提醒置中；狀態＋取餐時間左右兩格；整單取消待退款時前台顯示已取消；等餐重複提醒簡化；進度以 cancelAllRequested 視為已取消 -->
 <!-- v1.3 2026-12-11 修改：首頁叫號區改為滿寬雙欄資訊卡（預估等候／製作中單數同一格）、叫號區不再留大空白；訂單追蹤頁取餐時間卡改為單一時間＋延遲一行、移出訂單卡片與下方區塊對齊；保留畫面卡片兩列圖示對齊；店內公告按鈕改短 -->
 <!-- v1.2 2026-12-10 修改：訂單被店家取消或清空時，顧客畫面自動回到首頁 -->
@@ -290,7 +291,7 @@
                 <div v-if="myOrder?.status === 'paid' && !myOrder.cancelAllRequested && !myOrderFromNumberTracking" class="text-center mb-6">
                     <button @click="requestCancellation" class="px-4 py-2 text-xs font-bold text-amber-800 border border-amber-300 rounded-full bg-white">取消訂單 / 餐點</button>
                 </div>
-                <div v-if="myOrder && ['pending', 'paid', 'done'].includes(myOrder.status) && !myOrder.cancelAllRequested && !myOrderFromNumberTracking && (!myAddonOrder || myAddonOrder.status !== 'pending')" class="mb-5">
+                <div v-if="myOrder && ['pending', 'paid'].includes(myOrder.status) && !myOrder.cancelAllRequested && !myOrderFromNumberTracking && (!myAddonOrder || myAddonOrder.status !== 'pending')" class="mb-5">
                     <button @click="startAppend" class="w-full py-3 px-4 text-sm font-bold text-brick border border-brick rounded-xl bg-white shadow-sm active:scale-95 transition-transform flex items-center justify-center gap-1">
                         <span class="material-icons-round text-base">add_circle_outline</span> 我想加點
                     </button>
@@ -982,6 +983,11 @@
             };
 
             const startAppend = () => {
+                if (myOrder.value && !['pending', 'paid'].includes(myOrder.value.status)) {
+                    alert('這筆訂單已叫號，請重新下一張新單。');
+                    isAppending.value = false;
+                    return;
+                }
                 isAppending.value = true;
                 cart.value = {}; 
             };
@@ -1077,6 +1083,11 @@
                 }).filter(o => o);
 
                 if (isAppending.value && myOrder.value && myOrder.value.key) {
+                    if (!['pending', 'paid'].includes(myOrder.value.status)) {
+                        alert('這筆訂單已叫號，加點單無法送出，請重新下一張新單。');
+                        isAppending.value = false; cart.value = {}; isConfirming.value = false; isSubmitting.value = false;
+                        return;
+                    }
                     const addonData = {
                         ownerUid: customerUid.value,
                         number: myOrder.value.number, parentKey: myOrder.value.key, isAddon: true, items: newCartItems,

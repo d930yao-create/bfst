@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <!-- v1.1 2026-12-11 修改：整單取消待退款時顯示已取消・退款處理中（effectiveStatus 判斷 cancelAllRequested），不再顯示製作中；取餐時間在該狀態隱藏 -->
     <title>未命名商店｜單號追蹤</title>
     
     <script>
@@ -197,7 +198,7 @@
                     </div>
 
                     <!-- 預計取餐時間（若有開啟） -->
-                    <div v-if="waitSettings.showEstimatedWait && trackedOrder?.estimatedPickupAt && !isOrderReady" class="mt-4 p-3 rounded-xl bg-amber-50 border border-amber-100 text-center">
+                    <div v-if="waitSettings.showEstimatedWait && trackedOrder?.estimatedPickupAt && !isOrderReady && effectiveStatus !== 'cancelled_pending'" class="mt-4 p-3 rounded-xl bg-amber-50 border border-amber-100 text-center">
                         <template v-if="Number(trackedOrder.estimatedPickupAt) > Number(trackedOrder.originalPickupAt || trackedOrder.estimatedPickupAt)">
                             <p class="text-[10px] text-stone-500 font-bold">原預計取餐時間</p>
                             <p class="text-sm font-bold text-stone-500 line-through">{{ formatPickupTime(trackedOrder.originalPickupAt) }}</p>
@@ -417,6 +418,7 @@
             let hasNotifiedCurrentOrder = false;
 
             const effectiveStatus = computed(() => {
+                if (trackedOrder.value?.cancelAllRequested && trackedOrder.value?.status === 'paid') return 'cancelled_pending';
                 if (isTrackedNumberCalled.value) return 'done';
                 return trackedOrder.value?.status || 'paid';
             });
@@ -666,14 +668,15 @@
                 { label: '可取餐', icon: 'takeout_dining' },
                 { label: '已取餐', icon: 'check_circle' }
             ];
-            const getProgressStep = (status) => ({ pending: 0, paid: 1, done: 2, archived: 3, cancel_requested: 1, cancelled: 0 }[status] ?? 1);
+            const getProgressStep = (status) => ({ pending: 0, paid: 1, done: 2, archived: 3, cancel_requested: 1, cancelled: 0, cancelled_pending: 0 }[status] ?? 1);
             const getStatusText = (status) => ({
                 pending: '已下單・待付款',
                 paid: '餐點製作中',
                 done: '餐點可取餐',
                 archived: '已完成取餐',
                 cancel_requested: '取消申請處理中',
-                cancelled: '訂單已取消'
+                cancelled: '訂單已取消',
+                cancelled_pending: '訂單已取消'
             }[status] || '訂單處理中');
             const getStatusIcon = (status) => ({
                 pending: 'receipt_long',
@@ -681,7 +684,8 @@
                 done: 'takeout_dining',
                 archived: 'check_circle',
                 cancel_requested: 'hourglass_top',
-                cancelled: 'cancel'
+                cancelled: 'cancel',
+                cancelled_pending: 'cancel'
             }[status] || 'soup_kitchen');
             const getStatusDescription = (status) => ({
                 pending: '請至攤位付款，完成付款後開始製作',
@@ -689,7 +693,8 @@
                 done: '餐點已完成，請前往櫃檯取餐',
                 archived: '感謝您的光臨，期待再次為您服務',
                 cancel_requested: '已送出申請，等待店員確認',
-                cancelled: '這筆訂單已取消'
+                cancelled: '這筆訂單已取消',
+                cancelled_pending: '店家已取消這筆訂單，正在處理退款，請稍候'
             }[status] || '訂單狀態更新中');
             const getStatusPanelClass = (status) => ({
                 pending: 'bg-stone-100 text-stone-700',
@@ -697,7 +702,8 @@
                 done: 'status-done',
                 archived: 'status-done',
                 cancel_requested: 'bg-amber-50 text-amber-800',
-                cancelled: 'bg-stone-100 text-stone-600'
+                cancelled: 'bg-stone-100 text-stone-600',
+                cancelled_pending: 'bg-stone-100 text-stone-600'
             }[status] || 'bg-amber-50 text-amber-800');
 
             return {
