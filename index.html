@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v1.4 2026-12-11 修改：加點提醒置中；狀態＋取餐時間左右兩格；整單取消待退款時前台顯示已取消；等餐重複提醒簡化；進度以 cancelAllRequested 視為已取消 -->
 <!-- v1.3 2026-12-11 修改：首頁叫號區改為滿寬雙欄資訊卡（預估等候／製作中單數同一格）、叫號區不再留大空白；訂單追蹤頁取餐時間卡改為單一時間＋延遲一行、移出訂單卡片與下方區塊對齊；保留畫面卡片兩列圖示對齊；店內公告按鈕改短 -->
 <!-- v1.2 2026-12-10 修改：訂單被店家取消或清空時，顧客畫面自動回到首頁 -->
 <!-- v1.1 2026-12-10 修改：送單防重複、末三碼鎖定與取餐號順延規則、訂單畫面監聽修正、台灣時間校正、固定 Vue 版本、移除 hover 效果 -->
@@ -243,57 +244,53 @@
                 </div>
 
                 <div v-if="myOrder" class="mb-5 rounded-2xl border border-stone-100 bg-white p-4 shadow-sm">
-                    <div class="rounded-xl p-4 text-center mb-4" :class="getStatusPanelClass(myOrder.status)">
-                        <span class="material-icons-round text-3xl mb-1">{{ getStatusIcon(myOrder.status) }}</span>
-                        <p class="text-xl font-bold">{{ getStatusText(myOrder.status) }}</p>
-                        <p class="text-xs mt-1 opacity-80">{{ getStatusDescription(myOrder.status) }}</p>
+                    <div v-if="myOrder.cancelAllRequested && myOrder.status === 'paid'" class="rounded-xl p-3 text-center mb-4 bg-stone-100 text-stone-600">
+                        <span class="material-icons-round text-3xl mb-1">cancel</span>
+                        <p class="text-xl font-bold">訂單已取消</p>
+                        <p class="text-xs mt-1 opacity-80">店家已取消這筆訂單，正在處理退款，請稍候</p>
+                    </div>
+                    <div class="grid gap-3 mb-4" :class="(myOrder && waitSettings.showEstimatedWait && myOrder.estimatedPickupAt && !['done','archived','cancelled'].includes(myOrder.status) && !(myOrder.cancelAllRequested && myOrder.status === 'paid')) ? 'grid-cols-2' : 'grid-cols-1'">
+                        <div v-if="!(myOrder.cancelAllRequested && myOrder.status === 'paid')" class="rounded-xl p-3 text-center flex flex-col justify-center" :class="getStatusPanelClass(myOrder.status)">
+                            <span class="material-icons-round text-3xl mb-1">{{ getStatusIcon(myOrder.status) }}</span>
+                            <p class="text-lg font-bold leading-tight">{{ getStatusText(myOrder.status) }}</p>
+                            <p class="text-xs mt-1 opacity-80">{{ getStatusDescription(myOrder.status) }}</p>
+                        </div>
+                        <div v-if="myOrder && waitSettings.showEstimatedWait && myOrder.estimatedPickupAt && !['done','archived','cancelled'].includes(myOrder.status) && !(myOrder.cancelAllRequested && myOrder.status === 'paid')" class="rounded-xl p-3 bg-amber-50 border border-amber-100 text-center flex flex-col justify-center">
+                            <p class="text-[10px] text-amber-700 font-bold">預計取餐時間</p>
+                            <p class="text-2xl font-bold text-amber-900">{{ formatPickupTime(myOrder.estimatedPickupAt) }}</p>
+                            <p v-if="Number(myOrder.estimatedPickupAt) > Number(myOrder.originalPickupAt || myOrder.estimatedPickupAt)" class="text-xs font-bold text-orange-700 mt-1">原預計 {{ formatPickupTime(myOrder.originalPickupAt) }}，延遲 {{ Math.max(1, Math.round((Number(myOrder.estimatedPickupAt) - Number(myOrder.originalPickupAt)) / 60000)) }} 分鐘</p>
+                            <p v-if="pickupTimeUpdated" class="text-xs text-emerald-700 font-bold mt-1">取餐時間已更新</p>
+                        </div>
                     </div>
                     <p class="text-xs font-bold text-stone-400 tracking-widest mb-3">訂單進度</p>
                     <div class="grid grid-cols-4 gap-1">
                         <div v-for="(step, idx) in progressSteps" :key="step.label" class="text-center min-w-0">
                             <div class="flex items-center mb-2">
-                                <div class="h-1 flex-1 rounded-full" :class="idx === 0 ? 'bg-transparent' : (getProgressStep(myOrder.status) >= idx ? 'bg-[#C28D69]' : 'bg-stone-100')"></div>
-                                <div class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0" :class="getProgressStep(myOrder.status) > idx ? 'progress-step-done' : (getProgressStep(myOrder.status) === idx ? 'progress-step-active' : 'bg-stone-100 text-stone-400')">
-                                    <span class="material-icons-round text-sm">{{ getProgressStep(myOrder.status) > idx ? 'check' : step.icon }}</span>
+                                <div class="h-1 flex-1 rounded-full" :class="idx === 0 ? 'bg-transparent' : (getProgressStep(myOrder.status, myOrder.cancelAllRequested) >= idx ? 'bg-[#C28D69]' : 'bg-stone-100')"></div>
+                                <div class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0" :class="getProgressStep(myOrder.status, myOrder.cancelAllRequested) > idx ? 'progress-step-done' : (getProgressStep(myOrder.status, myOrder.cancelAllRequested) === idx ? 'progress-step-active' : 'bg-stone-100 text-stone-400')">
+                                    <span class="material-icons-round text-sm">{{ getProgressStep(myOrder.status, myOrder.cancelAllRequested) > idx ? 'check' : step.icon }}</span>
                                 </div>
-                                <div class="h-1 flex-1 rounded-full" :class="idx === 3 ? 'bg-transparent' : (getProgressStep(myOrder.status) > idx ? 'bg-[#C28D69]' : 'bg-stone-100')"></div>
+                                <div class="h-1 flex-1 rounded-full" :class="idx === 3 ? 'bg-transparent' : (getProgressStep(myOrder.status, myOrder.cancelAllRequested) > idx ? 'bg-[#C28D69]' : 'bg-stone-100')"></div>
                             </div>
-                            <p class="text-[10px] leading-tight" :class="getProgressStep(myOrder.status) >= idx ? 'font-bold text-stone-700' : 'text-stone-400'">{{ step.label }}</p>
+                            <p class="text-[10px] leading-tight" :class="getProgressStep(myOrder.status, myOrder.cancelAllRequested) >= idx ? 'font-bold text-stone-700' : 'text-stone-400'">{{ step.label }}</p>
                         </div>
                     </div>
                     <div v-if="myOrder.status === 'cancel_requested'" class="mt-4 p-3 bg-amber-50 text-amber-800 rounded-xl text-xs leading-relaxed">已收到您的取消申請，店員確認後會更新結果，請稍候。</div>
                     <div v-if="myOrder.status === 'cancelled'" class="mt-4 p-3 bg-stone-100 text-stone-600 rounded-xl text-xs">這筆訂單已取消，若要重新購買，請返回首頁重新點餐。</div>
                 </div>
 
-                <div v-if="myOrder && waitSettings.showEstimatedWait && myOrder.estimatedPickupAt && !['done','archived','cancelled'].includes(myOrder.status)" class="mb-5 p-4 rounded-2xl bg-amber-50 border border-amber-100 text-center shadow-sm">
-                    <template v-if="Number(myOrder.estimatedPickupAt) > Number(myOrder.originalPickupAt || myOrder.estimatedPickupAt)">
-                        <p class="text-[10px] text-amber-700 font-bold">預計取餐時間</p>
-                        <p class="text-2xl font-bold text-amber-900">{{ formatPickupTime(myOrder.estimatedPickupAt) }}</p>
-                        <p class="text-xs font-bold text-orange-700 mt-1">原預計 {{ formatPickupTime(myOrder.originalPickupAt) }}，延遲 {{ Math.max(1, Math.round((Number(myOrder.estimatedPickupAt) - Number(myOrder.originalPickupAt)) / 60000)) }} 分鐘</p>
-                    </template>
-                    <template v-else>
-                        <p class="text-[10px] text-amber-700 font-bold">預計取餐時間</p>
-                        <p class="text-2xl font-bold text-amber-900">{{ formatPickupTime(myOrder.estimatedPickupAt) }}</p>
-                    </template>
-                    <p v-if="pickupTimeUpdated" class="text-xs text-emerald-700 font-bold mt-1">取餐時間已更新</p>
-                </div>
-
-                <div v-if="myAddonOrder && myAddonOrder.status === 'pending'" class="mb-4 p-4 bg-orange-50 rounded-xl border border-orange-100 relative overflow-hidden">
-                    <p class="font-bold text-orange-700 mb-1 flex items-center gap-1 relative z-10"><span class="material-icons-round text-sm">notifications_active</span> 加點項目待結帳</p>
+                <div v-if="myAddonOrder && myAddonOrder.status === 'pending'" class="mb-4 p-4 bg-orange-50 rounded-xl border border-orange-100 relative overflow-hidden text-center">
+                    <p class="font-bold text-orange-700 mb-1 flex items-center justify-center gap-1 relative z-10"><span class="material-icons-round text-sm">notifications_active</span> 加點項目待結帳</p>
                     <p class="text-sm text-orange-600 mb-3 relative z-10">請至櫃檯支付加點金額 <span class="font-bold text-brick text-base">${{ myAddonOrder.total }}</span></p>
                     <button @click="cancelAddon" class="px-4 py-2 bg-white text-orange-500 rounded-lg text-xs font-bold shadow-sm border border-orange-100 active:scale-95 transition-transform relative z-10">取消加點</button>
                 </div>
-                <div v-if="myOrder?.status === 'pending'" class="text-center p-5 bg-stone-100 rounded-xl text-stone-500 text-sm mb-6">
-                    請至攤位現場付款，店員確認收款後就會開始製作 ♡<br>
-                    <button v-if="!myOrderFromNumberTracking" @click="cancelOrder" class="mt-3 px-4 py-2 text-xs text-stone-500 border border-stone-300 rounded-full bg-white">直接取消訂單</button>
+                <div v-if="myOrder?.status === 'pending' && !myOrderFromNumberTracking" class="text-center mb-6">
+                    <button @click="cancelOrder" class="px-4 py-2 text-xs text-stone-500 border border-stone-300 rounded-full bg-white">直接取消訂單</button>
                 </div>
-                <div v-if="myOrder?.status === 'paid'" class="text-center p-4 bg-amber-50 rounded-xl border border-amber-100 text-amber-800 text-sm mb-6">
-                    已完成付款，餐點正在製作中。若需要調整，請選擇下方操作。
-                    <div v-if="!myOrderFromNumberTracking" class="flex justify-center mt-3">
-                        <button @click="requestCancellation" class="px-4 py-2 text-xs font-bold text-amber-800 border border-amber-300 rounded-full bg-white">取消訂單 / 餐點</button>
-                    </div>
+                <div v-if="myOrder?.status === 'paid' && !myOrder.cancelAllRequested && !myOrderFromNumberTracking" class="text-center mb-6">
+                    <button @click="requestCancellation" class="px-4 py-2 text-xs font-bold text-amber-800 border border-amber-300 rounded-full bg-white">取消訂單 / 餐點</button>
                 </div>
-                <div v-if="myOrder && ['pending', 'paid', 'done'].includes(myOrder.status) && !myOrderFromNumberTracking && (!myAddonOrder || myAddonOrder.status !== 'pending')" class="mb-5">
+                <div v-if="myOrder && ['pending', 'paid', 'done'].includes(myOrder.status) && !myOrder.cancelAllRequested && !myOrderFromNumberTracking && (!myAddonOrder || myAddonOrder.status !== 'pending')" class="mb-5">
                     <button @click="startAppend" class="w-full py-3 px-4 text-sm font-bold text-brick border border-brick rounded-xl bg-white shadow-sm active:scale-95 transition-transform flex items-center justify-center gap-1">
                         <span class="material-icons-round text-base">add_circle_outline</span> 我想加點
                     </button>
@@ -1283,7 +1280,7 @@
                 { label: '可取餐', icon: 'takeout_dining' },
                 { label: '已取餐', icon: 'check_circle' }
             ];
-            const getProgressStep = (status) => ({ pending: 0, paid: 1, done: 2, archived: 3, cancel_requested: 1, cancelled: 0 }[status] ?? 0);
+            const getProgressStep = (status, cancelAllRequested) => cancelAllRequested ? 0 : ({ pending: 0, paid: 1, done: 2, archived: 3, cancel_requested: 1, cancelled: 0 }[status] ?? 0);
             const getStatusText = (status) => ({ pending: '已下單・待付款', paid: '餐點製作中', done: '餐點可取餐', archived: '已完成取餐', cancel_requested: '取消申請處理中', cancelled: '訂單已取消' }[status] || '訂單處理中');
             const getStatusIcon = (status) => ({ pending: 'receipt_long', paid: 'soup_kitchen', done: 'takeout_dining', archived: 'check_circle', cancel_requested: 'hourglass_top', cancelled: 'cancel' }[status] || 'receipt_long');
             const getStatusDescription = (status) => ({ pending: '請至攤位付款，完成付款後開始製作', paid: '店家正在為您準備餐點，請稍候 ♡', done: '餐點已完成，請前往櫃檯取餐', archived: '感謝您的光臨，期待再次為您服務', cancel_requested: '已送出申請，等待店員確認', cancelled: '這筆訂單已取消' }[status] || '訂單狀態更新中');

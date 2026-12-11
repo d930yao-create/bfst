@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <!-- v1.6.1 2026-12-11 熱修：低庫存自動彈窗的監看移到 menuSettings 定義之後（v1.6 放在前面會提早讀取尚未建立的 menuSettings，造成整個後台空白打不開） -->
+<!-- v1.7 2026-12-11 修改：卡片標頭改版（鬧鐘圖示、金額-only、待結帳拿掉金額、標籤條件行、X/QR 移到底部、垃圾桶統一）；整單取消／取消申請中凍結出餐；公開追蹤帶上 cancelAllRequested -->
 <!-- v1.6 2026-12-11 修改：訂單卡片標頭改為單行不換行（單號／下單／取餐／預定／QR 同一列，明細與狀態標籤移到第二列）；叫號按鈕改短為「叫號」；低庫存有新品項時自動跳出提醒（上方低庫存按鈕仍可隨時查看） -->
 <!-- v1.5 2026-12-11 修改：訂單卡片重新排版（紅色 X 移進卡片內、單號與下單時間同一行、取餐時間欄位收窄）、按鈕全部改圓；每月封存改為跳出下載按鈕（iPhone 自動下載會被擋）；已出餐訂單可單品退費、有待退款時不可作廢 -->
 <!-- v1.4 2026-12-10 修改：整單取消後禁單品退款並標示已整單取消、已整單取消的單按紅色 X 會擋下不重複取消；每月自動封存＋Excel 一檔四頁；已出餐「刪除」改「作廢」留紀錄；明細／金額按鈕不顯示付款方式、改顯示在明細內；紅色 X 按鈕改回圓形 -->
@@ -155,23 +156,15 @@
                     <article v-for="order in pendingOrders" :key="order.key" class="p-3 border rounded-lg shadow-sm" :class="order.isAddon ? 'bg-yellow-50/50 border-yellow-200' : 'bg-white border-stone-100'">
                         <div>
                             <div class="flex items-center gap-1.5 mb-2 flex-nowrap min-w-0">
-                                <button @click.stop.prevent="deleteOrder(order)" class="w-7 h-7 rounded-full bg-red-500 text-white flex items-center justify-center shadow-sm flex-shrink-0 active:scale-90 touch-manipulation">
-                                    <span class="material-icons-round text-base pointer-events-none">close</span>
-                                </button>
                                 <span class="font-bold text-lg text-stone-800 whitespace-nowrap flex-shrink-0">#{{ order.number }}</span>
                                 <span class="text-[11px] text-stone-400 whitespace-nowrap flex-shrink-0">下單 {{ order.timeString }}</span>
                                 <div v-if="!order.isAddon" class="flex items-center gap-1 min-w-0" @click.stop>
                                     <label class="text-[10px] text-stone-400 flex-shrink-0">取餐</label>
                                     <select v-if="order.isScheduledOrder || order.pickupTimeLocked" :value="formatPickupTimeInput(order.estimatedPickupAt)" @change="saveOrderPickupTime(order, $event.target.value)" class="min-w-0 w-[68px] bg-stone-50 border border-stone-200 rounded-md px-1 py-1.5 text-[11px]"><option v-for="slot in scheduledTimeSelectOptions(order)" :key="slot" :value="slot">{{ slot }}</option></select><input v-else type="time" step="60" :value="formatPickupTimeInput(order.estimatedPickupAt)" @change="saveOrderPickupTime(order, $event.target.value)" class="min-w-0 w-[68px] bg-stone-50 border border-stone-200 rounded-md px-1 py-1.5 text-[11px]">
-                                    <button v-if="!order.pickupTimeLocked" @click="lockOrderPickupTime(order)" class="px-1.5 py-1.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold whitespace-nowrap flex-shrink-0">預定時間</button>
-                                    <button v-else @click="unlockOrderPickupTime(order)" class="px-1.5 py-1.5 rounded-full bg-stone-100 text-stone-600 text-[10px] font-bold whitespace-nowrap flex-shrink-0">解除預定</button>
+                                    <button @click.stop="order.pickupTimeLocked ? unlockOrderPickupTime(order) : lockOrderPickupTime(order)" :title="order.pickupTimeLocked ? '已預定時間，點一下解除' : '點一下預定這個取餐時間'" class="p-1.5 rounded-full flex-shrink-0" :class="order.pickupTimeLocked ? 'bg-amber-100 text-amber-800' : 'bg-stone-100 text-stone-400'"><span class="material-icons-round text-base pointer-events-none">{{ order.pickupTimeLocked ? 'alarm_on' : 'alarm_off' }}</span></button>
                                 </div>
-                                <button v-if="order.trackingToken" @click.stop="openOrderTrackingQr(order)" class="ml-auto p-1.5 rounded-full bg-white border border-stone-200 text-stone-500 flex-shrink-0" title="顯示訂單追蹤 QR Code"><span class="material-icons-round text-sm">qr_code_2</span></button>
                             </div>
-                            <div class="flex justify-between items-center gap-2 border-b border-dashed border-stone-100 pb-2 mb-2">
-                                <button @click.stop="openOrderAmountModal(order)" class="flex-shrink-0 text-xs font-bold text-primary border border-primary/20 bg-primary/5 rounded-full px-2.5 py-2">明細／金額 ${{ Number(order.originalTotal ?? order.total ?? 0).toLocaleString('zh-TW') }}</button>
-                                <div class="flex items-center gap-1 flex-wrap justify-end min-w-0"><span v-if="order.isAddon" class="text-[10px] bg-orange-100 text-orange-600 px-2 py-1 rounded-full whitespace-nowrap">加點單</span><span v-if="order.isScheduledOrder" class="text-[10px] bg-amber-100 text-amber-800 px-2 py-1 rounded-full font-bold whitespace-nowrap">預定單</span><span v-if="isPickupTimeLate(order)" class="text-[10px] bg-red-100 text-red-700 px-2 py-1 rounded-full font-bold whitespace-nowrap">已到取餐時間</span></div>
-                            </div>
+                            <div v-if="order.isAddon || order.isScheduledOrder || isPickupTimeLate(order)" class="flex items-center gap-1 flex-wrap justify-end border-b border-dashed border-stone-100 pb-2 mb-2"><span v-if="order.isAddon" class="text-[10px] bg-orange-100 text-orange-600 px-2 py-1 rounded-full whitespace-nowrap">加點單</span><span v-if="order.isScheduledOrder" class="text-[10px] bg-amber-100 text-amber-800 px-2 py-1 rounded-full font-bold whitespace-nowrap">預定單</span><span v-if="isPickupTimeLate(order)" class="text-[10px] bg-red-100 text-red-700 px-2 py-1 rounded-full font-bold whitespace-nowrap">已到取餐時間</span></div>
                             <div class="mt-2 space-y-1">
                                 <div v-for="(item, idx) in order.items" :key="item.uid || idx" class="flex justify-between items-start">
                                     <div class="flex flex-col min-w-0 flex-1 pr-2">
@@ -183,7 +176,7 @@
                                         <span class="text-sm font-bold text-stone-700">${{ (Number(item.price) * Number(item.qty || 0)).toLocaleString('zh-TW') }}</span>
                                         <span class="text-sm font-bold text-stone-500">x{{ item.qty }}</span>
                                         <button @click.stop.prevent="openPendingItemSelector(order, idx)" class="text-stone-300 p-2 -mr-2 active:scale-90 touch-manipulation">
-                                            <span class="material-icons-round text-sm pointer-events-none">close</span>
+                                            <span class="material-icons-round text-sm pointer-events-none">delete_outline</span>
                                         </button>
                                     </div>
                                 </div>
@@ -223,6 +216,10 @@
                                     {{ order.isAddon ? 'LINEPay併單' : 'LINE Pay' }}
                                 </button>
                             </div>
+                            <div class="mt-2 flex items-center justify-between gap-2" @click.stop>
+                                <button @click.stop.prevent="deleteOrder(order)" class="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white border border-red-200 text-red-500 text-[11px] font-bold active:scale-95"><span class="material-icons-round text-sm">delete_outline</span>取消整單</button>
+                                <button v-if="order.trackingToken" @click.stop="openOrderTrackingQr(order)" class="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white border border-stone-200 text-stone-500 text-[11px] font-bold active:scale-95"><span class="material-icons-round text-sm">qr_code_2</span>追蹤 QR</button>
+                            </div>
                         </div>
                     </article>
                 </div>
@@ -245,18 +242,17 @@
                     <article v-for="order in processingOrders" :key="order.key" class="p-2.5 border border-red-100 bg-red-50/20 rounded-lg shadow-sm">
                         <div>
                             <div class="flex items-center gap-1.5 mb-2 pb-1.5 border-b border-red-100 flex-nowrap min-w-0">
-                                <button v-if="!order.cancelAllRequested" @click.stop.prevent="deleteOrder(order)" class="w-7 h-7 rounded-full bg-red-500 text-white flex items-center justify-center shadow-sm flex-shrink-0 active:scale-90 touch-manipulation">
-                                    <span class="material-icons-round text-base pointer-events-none">close</span>
-                                </button>
                                 <span class="font-bold text-lg text-stone-800 whitespace-nowrap flex-shrink-0">#{{ order.number }}</span>
                                 <span class="text-[11px] text-stone-400 whitespace-nowrap flex-shrink-0">下單 {{ order.timeString }}</span>
                                 <div v-if="!order.isAddon" class="flex items-center gap-1 min-w-0" @click.stop>
                                     <label class="text-[10px] text-stone-400 flex-shrink-0">取餐</label>
                                     <select v-if="order.isScheduledOrder || order.pickupTimeLocked" :value="formatPickupTimeInput(order.estimatedPickupAt)" @change="saveOrderPickupTime(order, $event.target.value)" class="min-w-0 w-[68px] bg-white border border-red-100 rounded-md px-1 py-1 text-[11px]"><option v-for="slot in scheduledTimeSelectOptions(order)" :key="slot" :value="slot">{{ slot }}</option></select><input v-else type="time" step="60" :value="formatPickupTimeInput(order.estimatedPickupAt)" @change="saveOrderPickupTime(order, $event.target.value)" class="min-w-0 w-[68px] bg-white border border-red-100 rounded-md px-1 py-1 text-[11px]">
-                                    <button v-if="!order.pickupTimeLocked" @click="lockOrderPickupTime(order)" class="px-1.5 py-1 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold whitespace-nowrap flex-shrink-0">預定時間</button>
-                                    <button v-else @click="unlockOrderPickupTime(order)" class="px-1.5 py-1 rounded-full bg-stone-100 text-stone-600 text-[10px] font-bold whitespace-nowrap flex-shrink-0">解除預定</button>
+                                    <button @click.stop="order.pickupTimeLocked ? unlockOrderPickupTime(order) : lockOrderPickupTime(order)" :title="order.pickupTimeLocked ? '已預定時間，點一下解除' : '點一下預定這個取餐時間'" class="p-1 rounded-full flex-shrink-0" :class="order.pickupTimeLocked ? 'bg-amber-100 text-amber-800' : 'bg-stone-100 text-stone-400'"><span class="material-icons-round text-base pointer-events-none">{{ order.pickupTimeLocked ? 'alarm_on' : 'alarm_off' }}</span></button>
                                 </div>
-                                <button v-if="order.trackingToken" @click.stop="openOrderTrackingQr(order)" class="ml-auto p-1.5 rounded-full bg-white border border-red-100 text-primary flex-shrink-0" title="顯示訂單追蹤 QR Code"><span class="material-icons-round text-sm">qr_code_2</span></button>
+                                <button @click.stop="openOrderAmountModal(order)" class="ml-auto flex-shrink-0 px-2.5 py-1.5 rounded-full bg-white border border-red-100 text-sm font-bold text-primary active:bg-red-50" title="點一下看明細／金額">${{ Number(order.originalTotal ?? order.total ?? 0).toLocaleString('zh-TW') }}</button>
+                            </div>
+                            <div v-if="order.cancelAllRequested" class="mb-2 p-2 rounded-lg bg-stone-100 border border-stone-200 text-[11px] text-stone-600 font-bold">
+                                已整單取消，待退款完成前暫停出餐。
                             </div>
                             <div v-if="order.status === 'cancel_requested'" class="mb-2 p-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800 font-bold">
                                 顧客已提出取消申請，請先確認取消或駁回，再繼續製作。
@@ -265,17 +261,14 @@
                                     <button @click="rejectCancellation(order)" class="flex-1 py-1.5 rounded-full bg-white border border-amber-300 text-amber-800">駁回申請</button>
                                 </div>
                             </div>
-                            <div class="mb-2 flex justify-between items-center gap-2">
-                                <button @click.stop="openOrderAmountModal(order)" class="px-3 py-2 rounded-full bg-white border border-red-100 text-xs font-bold text-primary active:bg-red-50">明細／金額 ${{ Number(order.originalTotal ?? order.total ?? 0).toLocaleString('zh-TW') }}</button>
-                                <div class="flex items-center gap-1 flex-wrap justify-end">
+                            <div v-if="order.scheduledWasPromoted || order.status === 'cancel_requested' || order.cancelAllRequested || order.isScheduledOrder || isPickupTimeLate(order)" class="mb-2 flex items-center gap-1 flex-wrap justify-end">
                                     <span v-if="order.scheduledWasPromoted" class="text-[10px] px-2 py-1 rounded-full font-bold bg-amber-100 text-amber-800 whitespace-nowrap">預定單轉入製作</span>
                                     <span v-if="order.status === 'cancel_requested'" class="text-[10px] px-2 py-1 rounded-full font-bold bg-amber-100 text-amber-800 whitespace-nowrap">取消申請中</span><span v-if="order.cancelAllRequested" class="text-[10px] px-2 py-1 rounded-full font-bold bg-stone-200 text-stone-600 whitespace-nowrap">已整單取消</span>
                                     <span v-if="order.isScheduledOrder" class="text-[10px] px-2 py-1 rounded-full bg-amber-100 text-amber-800 font-bold whitespace-nowrap">預定單・{{ formatPickupTime(order.estimatedPickupAt) }}</span>
                                     <span v-if="isPickupTimeLate(order)" class="text-[10px] px-2 py-1 rounded-full bg-red-100 text-red-700 font-bold whitespace-nowrap">已到取餐時間</span>
-                                </div>
                             </div>
                             <div class="space-y-0.5">
-                                <div v-for="entry in getMainOrderItems(order)" :key="entry.item.uid || entry.index" @click.stop="changeItemServed(order, entry.index, 1, entry.item)" class="flex justify-between items-center px-2 py-1.5 rounded-md border bg-white/80 border-red-100/40 active:bg-red-50">
+                                <div v-for="entry in getMainOrderItems(order)" :key="entry.item.uid || entry.index" @click.stop="(!order.cancelAllRequested && order.status !== 'cancel_requested') && changeItemServed(order, entry.index, 1, entry.item)" class="flex justify-between items-center px-2 py-1.5 rounded-md border bg-white/80 border-red-100/40 active:bg-red-50" :class="{'opacity-50': order.cancelAllRequested || order.status === 'cancel_requested'}">
                                     <div class="flex flex-col min-w-0 flex-1 pr-2">
                                         <div class="text-sm font-bold text-stone-800">
                                             {{ entry.item.name }}
@@ -312,7 +305,7 @@
                                             <span class="ml-1 text-emerald-700 font-bold">已出 {{ getServedItemQty(item) }} 份</span>
                                             <span v-if="item.options && item.options.length" class="block text-[10px] text-stone-400">{{ item.options.join(', ') }}</span>
                                         </div>
-                                        <button @click="changeItemServed(order, servedIndex, -1, item)" class="flex-shrink-0 px-2.5 py-1.5 rounded-full bg-white border border-emerald-200 text-emerald-800 text-[11px] font-bold">復原一份</button>
+                                        <button v-if="!order.cancelAllRequested && order.status !== 'cancel_requested'" @click="changeItemServed(order, servedIndex, -1, item)" class="flex-shrink-0 px-2.5 py-1.5 rounded-full bg-white border border-emerald-200 text-emerald-800 text-[11px] font-bold">復原一份</button>
                                     </div>
                                 </div>
                             </div>
@@ -331,7 +324,7 @@
                                     <div class="flex items-baseline gap-2"><span class="font-bold text-xs">＋ 加點單</span><span class="text-[10px] text-stone-400">{{ addon.timeString || '' }}</span></div>
                                     <span class="text-[10px] px-2 py-0.5 rounded-full font-bold" :class="addon.paymentMethod === 'LINE Pay' ? 'bg-emerald-100 text-emerald-700' : 'bg-stone-100 text-stone-600'">{{ addon.paymentMethod || '現金' }}</span>
                                 </div>
-                                <div v-for="(item, idx) in (addon.items || [])" :key="item.uid || idx" v-show="getRemainingItemQty(item) > 0" @click.stop="changeAddonItemServed(order, addon.key, idx, 1, item)" role="button" class="flex justify-between items-center gap-3 mb-0.5 px-2 py-1.5 rounded-md border border-rose-100/70 bg-white/80 active:bg-rose-50">
+                                <div v-for="(item, idx) in (addon.items || [])" :key="item.uid || idx" v-show="getRemainingItemQty(item) > 0" @click.stop="(!order.cancelAllRequested && order.status !== 'cancel_requested') && changeAddonItemServed(order, addon.key, idx, 1, item)" role="button" class="flex justify-between items-center gap-3 mb-0.5 px-2 py-1.5 rounded-md border border-rose-100/70 bg-white/80 active:bg-rose-50" :class="{'opacity-50': order.cancelAllRequested || order.status === 'cancel_requested'}">
                                     <div class="min-w-0 flex-1">
                                         <span class="font-bold text-base text-stone-800">{{ item.name }}<small v-if="getServedItemQty(item) > 0" class="ml-1 text-[10px] text-emerald-700">已出 {{ getServedItemQty(item) }}</small></span>
                                         <span v-if="item.note || item.remark" class="block text-[10px] text-stone-400">備註：{{ item.note || item.remark }}</span>
@@ -357,6 +350,8 @@
                                 </div>
                             </div>
                             <div class="mt-2 pt-2 border-t border-red-100 flex gap-2" @click.stop>
+                                <button v-if="!order.cancelAllRequested" @click.stop.prevent="deleteOrder(order)" class="w-11 min-h-[44px] rounded-full bg-white border border-red-200 text-red-500 flex items-center justify-center flex-shrink-0 active:scale-95" title="取消整單"><span class="material-icons-round text-base">delete_outline</span></button>
+                                <button v-if="order.trackingToken" @click.stop="openOrderTrackingQr(order)" class="w-11 min-h-[44px] rounded-full bg-white border border-stone-200 text-stone-500 flex items-center justify-center flex-shrink-0 active:scale-95" title="顯示訂單追蹤 QR Code"><span class="material-icons-round text-base">qr_code_2</span></button>
                                 <button v-if="isToday"
                                     @click.stop.prevent="updateStatus(order, 'done')"
                                     class="flex-1 min-h-[44px] rounded-full bg-primary text-white text-sm font-bold shadow-sm active:scale-[0.99] transition-all flex items-center justify-center gap-2"
@@ -503,7 +498,7 @@
                                             <span v-if="cItem.options.length" class="text-xs text-stone-500 mt-1.5 bg-white px-2 py-0.5 rounded border border-stone-200 inline-block font-medium">{{ cItem.options.join(', ') }}</span>
                                         </div>
                                     </div>
-                                    <button @click="removePosCartItem(cartKey)" class="absolute top-4 right-4 w-8 h-8 flex items-center justify-center text-stone-400 bg-white border border-stone-100 rounded-full shadow-sm active:scale-90 transition-all"><span class="material-icons-round text-sm">close</span></button>
+                                    <button @click="removePosCartItem(cartKey)" class="absolute top-4 right-4 w-8 h-8 flex items-center justify-center text-stone-400 bg-white border border-stone-100 rounded-full shadow-sm active:scale-90 transition-all"><span class="material-icons-round text-sm">delete_outline</span></button>
                                     
                                     <div class="flex justify-between items-center mt-3 pt-3 border-t border-stone-200 border-dashed">
                                         <div class="flex items-center bg-white border border-stone-200 rounded-lg shadow-sm overflow-hidden">
@@ -842,7 +837,7 @@
                             <input v-model="opt.name" placeholder="選項名稱" class="flex-1 text-xs p-1.5 rounded-lg border border-stone-200 outline-none">
                             <span class="text-xs text-stone-400">+$</span>
                             <input type="number" v-model="opt.price" placeholder="0" class="w-12 text-xs p-1.5 rounded-lg border border-stone-200 text-center outline-none">
-                            <button @click="removeOption(group, oIdx)" class="text-stone-300 p-1"><span class="material-icons-round text-sm">close</span></button>
+                            <button @click="removeOption(group, oIdx)" class="text-stone-300 p-1"><span class="material-icons-round text-sm">delete_outline</span></button>
                         </div>
                         <button @click="addOption(group)" class="text-[10px] bg-white border border-stone-200 text-stone-500 font-bold px-2 py-1.5 rounded-full w-full mt-1 transition-colors">+ 新增選項</button>
                     </div>
@@ -927,7 +922,7 @@
                                 <input v-model="opt.name" placeholder="選項名稱" class="flex-1 bg-stone-50 border border-stone-200 rounded px-2 py-1.5 text-xs outline-none focus:border-primary">
                                 <span class="text-xs text-stone-400">+$</span>
                                 <input type="number" v-model="opt.price" placeholder="0" class="w-16 bg-stone-50 border border-stone-200 rounded px-2 py-1.5 text-xs text-center outline-none focus:border-primary">
-                                <button @click="removeOption(sg, oIdx)" class="text-stone-300 p-1"><span class="material-icons-round text-sm">close</span></button>
+                                <button @click="removeOption(sg, oIdx)" class="text-stone-300 p-1"><span class="material-icons-round text-sm">delete_outline</span></button>
                             </div>
                             <button @click="addOption(sg)" class="text-xs bg-stone-100 border border-stone-200 text-stone-600 font-bold px-3 py-2 rounded-full w-full transition-colors">+ 新增選項</button>
                         </div>
@@ -958,7 +953,7 @@
                         <input type="text" v-model="opt.name" class="flex-1 min-w-0 bg-stone-50 border border-stone-200 rounded px-2 py-1.5 text-sm font-bold" placeholder="服務名稱">
                         <span class="text-xs text-stone-400">+$</span><input type="number" inputmode="numeric" v-model.number="opt.price" class="w-16 bg-stone-50 border border-stone-200 rounded px-2 py-1.5 text-sm font-bold text-center" placeholder="0">
                         <button @click="opt.active = !opt.active" class="w-8 h-4 rounded-full flex items-center p-0.5 flex-shrink-0" :class="opt.active ? 'bg-green-500 justify-end' : 'bg-stone-300 justify-start'" :title="opt.active ? '前台顯示中' : '目前隱藏'"><div class="w-3 h-3 bg-white rounded-full"></div></button>
-                        <button @click="removeCheckoutGroupOption(group, oIdx)" class="text-stone-300 p-1"><span class="material-icons-round text-base">close</span></button>
+                        <button @click="removeCheckoutGroupOption(group, oIdx)" class="text-stone-300 p-1"><span class="material-icons-round text-base">delete_outline</span></button>
                     </div>
                 </div>
                 <button @click="addCheckoutGroupOption(group)" class="w-full py-2 border border-dashed border-stone-300 text-stone-500 rounded-full text-xs font-bold">＋ 新增群組選項</button>
@@ -1769,7 +1764,8 @@ const moveCategoryDown = (idx) => {
                                     status: order.status || 'pending',
                                     dateString: order.dateString || '',
                                     estimatedPickupAt: Number(order.estimatedPickupAt) || null,
-                                    isScheduledOrder: order.isScheduledOrder === true
+                                    isScheduledOrder: order.isScheduledOrder === true,
+                                    cancelAllRequested: order.cancelAllRequested === true
                                 };
                                 nextPublicQueue[key] = queueRecord;
                                 if (JSON.stringify(previousPublicQueue[key]) !== JSON.stringify(queueRecord)) {
@@ -1784,6 +1780,7 @@ const moveCategoryDown = (idx) => {
                                         estimatedPickupAt: Number(order.estimatedPickupAt) || null,
                                         originalPickupAt: Number(order.originalPickupAt) || Number(order.estimatedPickupAt) || null,
                                         isScheduledOrder: order.isScheduledOrder === true,
+                                        cancelAllRequested: order.cancelAllRequested === true,
                                         items: (order.items || []).filter(Boolean).map(item => ({
                                             name: String(item.name || ''),
                                             qty: Number(item.qty) || 0,
@@ -3928,6 +3925,7 @@ const updateServedQty = async (order, itemIndex, delta, addonKey = null, addonIt
     try {
         const result = await runTransaction(dbRef(db, `orders/${order.key}`), current => {
             if (!current || !Array.isArray(current.items)) return;
+            if (current.cancelAllRequested === true || current.status === 'cancel_requested' || current.status === 'cancelled') return;
             const items = current.items.map(item => ({ ...item }));
             let resolvedIndex = Number(itemIndex);
 
