@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <!-- v1.6.1 2026-12-11 熱修：低庫存自動彈窗的監看移到 menuSettings 定義之後（v1.6 放在前面會提早讀取尚未建立的 menuSettings，造成整個後台空白打不開） -->
+<!-- v2.6 2026-12-11 修改：分店模式（MARKET_CONFIG.branchMode=true 時資料讀寫 branches/A|B、後台可切換分店、QR 連結帶 branch 參數；未開啟時與單店版相同） -->
 <!-- v2.5 2026-12-11 修改：復原誤按（整張取消退款未完成前可復原、叫錯了回製作中；已取餐用再叫、作廢不復原）；待結帳折扣（折金額或打折，顯示應收，明細與營收照折扣後計算） -->
 <!-- v2.4 2026-12-11 修改：已出餐區未確認取餐在上、已取餐收納沉底；已出餐卡片收成小長條（快速確認已取餐按鈕，點長條展開）；搜尋取餐號碼（數字鍵盤）跳到訂單並高亮；客人自己確認取餐時後台顯示「客人自己確認取餐」、叫號號碼自動清除 -->
 <!-- v2.3 2026-12-11 修改：提醒詞與標示改白話（同步→儲存、回補→加回去、釋放容量→預定名額空出來、結案→完成、順序衝突→順序會亂掉、駁回→不取消、公版→共用、封存→存檔、鎖定→固定、整筆→整張單；批次調整時間、作廢、併單維持原詞） -->
@@ -120,6 +121,10 @@
         <header class="bg-white px-2.5 sm:px-4 py-2 border-b flex items-center justify-between gap-2 shadow-sm z-10 flex-shrink-0 min-w-0">
             <div class="flex items-center gap-1.5 min-w-0">
                 <span class="text-xs sm:text-sm font-bold bg-stone-100 border border-stone-200 rounded-lg px-3 py-2">{{ shopName || '未命名商店' }}</span>
+                <select v-if="branchMode" :value="branchId" @change="switchBranch($event.target.value)" class="text-xs sm:text-sm font-bold bg-amber-50 border border-amber-200 rounded-lg px-2 py-2" title="切換分店">
+                    <option value="A">A店</option>
+                    <option value="B">B店</option>
+                </select>
                 <button @click="toggleShopStatus" class="flex items-center gap-1 px-2 py-2 rounded-full text-[11px] sm:text-xs font-bold whitespace-nowrap" :class="shopIsOpen ? 'bg-green-100 text-green-700' : 'bg-stone-200 text-stone-500'">
                     <span class="w-1.5 h-1.5 rounded-full" :class="shopIsOpen ? 'bg-green-500' : 'bg-stone-400'"></span>{{ shopIsOpen ? '營業中' : '休息中' }}
                 </button>
@@ -1544,7 +1549,15 @@
 
     const app = initializeApp(window.MARKET_CONFIG.firebase);
     const db = getDatabase(app);
-    const dbRef = (database, path) => path ? rawDbRef(database, path) : rawDbRef(database);
+    const branchMode = window.MARKET_CONFIG.branchMode === true;
+    const branchId = branchMode ? (new URLSearchParams(window.location.search).get('branch') === 'B' ? 'B' : 'A') : null;
+    const branchRootPath = branchMode ? `branches/${branchId}` : '';
+    const dbRef = (database, path) => {
+        if (!branchMode) return path ? rawDbRef(database, path) : rawDbRef(database);
+        if (path && path.startsWith('.info/')) return rawDbRef(database, path);
+        if (path === 'sharedImageLibrary') return rawDbRef(database, 'branches/sharedImageLibrary');
+        return rawDbRef(database, path ? `${branchRootPath}/${path}` : branchRootPath);
+    };
 
     const auth = getAuth(app);
     const createTrackingToken = () => {
@@ -1700,6 +1713,12 @@ const moveCategoryDown = (idx) => {
             const expandedPrepItems = ref({});
             const prepOverviewCutoff = ref('23:59');
             const expandedServedItems = ref({});
+            const switchBranch = (nextId) => {
+                if (!['A', 'B'].includes(nextId) || nextId === branchId) return;
+                const url = new URL(window.location.href);
+                url.searchParams.set('branch', nextId);
+                window.location.href = url.toString();
+            };
             const expandedHistoryOrders = ref({});
             const orderSearchNumber = ref('');
             const highlightedOrderKey = ref(null);
@@ -3134,6 +3153,7 @@ const salesReport = computed(() => {
                     try {
                         const trackingUrl = new URL('./track.html', window.location.href);
                         trackingUrl.searchParams.set('number', String(finalNumber));
+                        if (branchMode) trackingUrl.searchParams.set('branch', branchId);
                         posTrackingQrDataUrl.value = await QRCode.toDataURL(trackingUrl.toString(), { width: 280, margin: 1, errorCorrectionLevel: 'M' });
                         showPosTrackingQr.value = true;
                     } catch (qrError) {
@@ -3161,6 +3181,7 @@ const salesReport = computed(() => {
                 try {
                     const trackingUrl = new URL('./track.html', window.location.href);
                     trackingUrl.searchParams.set('number', String(order.number));
+                    if (branchMode) trackingUrl.searchParams.set('branch', branchId);
                     posTrackingNumber.value = String(order.number || '');
                     posTrackingQrDataUrl.value = await QRCode.toDataURL(trackingUrl.toString(), { width: 280, margin: 1, errorCorrectionLevel: 'M' });
                     showPosTrackingQr.value = true;
@@ -4561,7 +4582,7 @@ const toggleItemReady = (order, itemIndex) => changeItemServed(order, itemIndex,
                 posCartCount, posCartTotal, addPosCart, confirmPosAddOptions, handlePosSelect, isPosOptionSelected, increasePosCart, decreasePosCart, removePosCartItem, clearPosCart, handlePosPhoneSuffixInput, isPosSubmitting, submitPosOrder, updateOrderNote,
                 showPosTrackingQr, posTrackingQrDataUrl, posTrackingNumber,
                 openOrderTrackingQr,
-                recallOrder, marqueeSettings, showPrepStats, preparationStats, prepOverviewCutoff, expandedPrepItems, togglePrepItem, expandedServedItems, expandedHistoryOrders, orderSearchNumber, highlightedOrderKey, searchOrderByNumber, prepAlertRules, addPrepAlertRule, removePrepAlertRule, togglePrepAlertProduct, getPrepAlertRuleCount,
+                recallOrder, marqueeSettings, showPrepStats, preparationStats, prepOverviewCutoff, expandedPrepItems, togglePrepItem, expandedServedItems, expandedHistoryOrders, branchMode, branchId, switchBranch, orderSearchNumber, highlightedOrderKey, searchOrderByNumber, prepAlertRules, addPrepAlertRule, removePrepAlertRule, togglePrepAlertProduct, getPrepAlertRuleCount,
                 showSearchModal, searchQuery, searchStatus, searchResults, isMenuCompactMode, selectedMenuCategory, filteredMenuSettings, inactiveMenuSettings, moveMenuUpFiltered, moveMenuDownFiltered, moveCategoryUp, moveCategoryDown, scrollToTop,
                 activeCategoryTab, isMenuNoticeOpen, checkoutSettings, checkoutGroups, sharedImageLibrary, showImagePicker, imagePickerTarget, newLibraryImage, imageLibraryMessage, openImagePicker, closeImagePicker, selectLibraryImage, addLibraryImage, copyImageUrl, deleteLibraryImage, addCheckoutGroup, removeCheckoutGroup, addCheckoutGroupOption, removeCheckoutGroupOption, activeCheckoutOptions, checkoutOptionGroups, posSelectedCheckoutOptions, togglePosCheckoutOption, posFinalTotal, isPosCheckoutOptionsOpen, isPosModalOpen, isPosCheckoutView, posAddonParent, openPosAddon, isConnected,
             };

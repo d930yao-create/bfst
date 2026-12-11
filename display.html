@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>市集叫號顯示器 (滿版大字版)</title>
+    <!-- v1.3 2026-12-11 修改：分店模式（branchMode 時讀 branches/A|B） -->
     <!-- v1.2 2026-12-11 修改：櫃檯→櫃台統一寫法 -->
     <!-- v1.1 2026-12-11 修改：Vue 固定 3.5.13（跟後台一樣，避免 unpkg 的 vue@3 日後升大版壞掉），其餘不動 -->
 
@@ -156,7 +157,15 @@
     const app = initializeApp(window.MARKET_CONFIG.firebase);
     const db = getDatabase(app);
     document.title = `叫號顯示器｜${window.MARKET_CONFIG.shopName || '未命名商店'}`;
-    const dbRef = (database, path) => path ? rawDbRef(database, path) : rawDbRef(database);
+    const branchMode = window.MARKET_CONFIG.branchMode === true;
+    const branchId = branchMode ? (new URLSearchParams(window.location.search).get('branch') === 'B' ? 'B' : 'A') : null;
+    const branchRootPath = branchMode ? `branches/${branchId}` : '';
+    const dbRef = (database, path) => {
+        if (!branchMode) return path ? rawDbRef(database, path) : rawDbRef(database);
+        if (path && path.startsWith('.info/')) return rawDbRef(database, path);
+        if (path === 'sharedImageLibrary') return rawDbRef(database, 'branches/sharedImageLibrary');
+        return rawDbRef(database, path ? `${branchRootPath}/${path}` : branchRootPath);
+    };
 
 
     createApp({

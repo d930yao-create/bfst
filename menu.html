@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <!-- menu v1.2 2026-12-11 修改：分店模式（branchMode 時讀 branches/A|B） -->
     <!-- menu v1.1 2026-12-11 修改：加等候資訊（目前叫號／預估等候分鐘／製作中張數），讓現場客人決定要不要排隊點餐 -->
     <!-- menu v1.0 2026-12-11 新增：純菜單頁，只有菜單與公告，沒有點餐、沒有追蹤；唯讀 brandInfo／marqueeData／menu／menuCategories／shopStatus，不需登入 -->
     <title>未命名商店｜菜單</title>
@@ -168,7 +169,7 @@
 <script type="module">
     import { createApp, ref, computed, onMounted } from 'https://unpkg.com/vue@3.5.13/dist/vue.esm-browser.js';
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-    import { getDatabase, ref as dbRef, onValue } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+    import { getDatabase, ref as rawDbRef, onValue } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
 
     function applyBrandThemeColor(inputColor) {
         const hex = /^#[0-9a-fA-F]{6}$/.test(inputColor || '') ? inputColor : '#9E5A5A';
@@ -219,6 +220,15 @@
     }
     const app = initializeApp(window.MARKET_CONFIG.firebase);
     const db = getDatabase(app);
+    const branchMode = window.MARKET_CONFIG.branchMode === true;
+    const branchId = branchMode ? (new URLSearchParams(window.location.search).get('branch') === 'B' ? 'B' : 'A') : null;
+    const branchRootPath = branchMode ? `branches/${branchId}` : '';
+    const dbRef = (database, path) => {
+        if (!branchMode) return path ? rawDbRef(database, path) : rawDbRef(database);
+        if (path && path.startsWith('.info/')) return rawDbRef(database, path);
+        if (path === 'sharedImageLibrary') return rawDbRef(database, 'branches/sharedImageLibrary');
+        return rawDbRef(database, path ? `${branchRootPath}/${path}` : branchRootPath);
+    };
 
     createApp({
         setup() {
