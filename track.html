@@ -168,10 +168,10 @@
                 </span>
             </div>
 
-            <!-- 已結案或已取消提示 -->
+            <!-- 已結案或已取消提示（分開顯示，避免客人搞混） -->
             <div v-if="trackedOrderEnded" class="rounded-2xl bg-stone-100 text-stone-700 p-5 text-center mb-5">
-                <span class="material-icons-round text-4xl text-stone-400 mb-1">check_circle</span>
-                <p class="text-lg font-bold">此單號已取餐結案或已取消</p>
+                <span class="material-icons-round text-4xl text-stone-400 mb-1">{{ trackedOrder?.status === 'cancelled' ? 'cancel' : 'check_circle' }}</span>
+                <p class="text-lg font-bold">{{ trackedOrder?.status === 'cancelled' ? '訂單已取消' : (trackedOrder?.status === 'archived' ? '此單號已取餐結案' : '此單號已取餐結案或已取消') }}</p>
                 <p class="text-xs text-stone-500 mt-1">如有疑問請洽詢現場服務人員，或查詢其他號碼。</p>
             </div>
 

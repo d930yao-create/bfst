@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>市集叫號顯示器 (滿版大字版)</title>
+    <!-- v1.1 2026-12-11 修改：Vue 固定 3.5.13（跟後台一樣，避免 unpkg 的 vue@3 日後升大版壞掉），其餘不動 -->
+
 
     <script>
         window.MARKET_CONFIG = {
@@ -20,7 +22,7 @@
             }
         };
     </script>
-    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://unpkg.com/vue@3.5.13/dist/vue.global.js"></script>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -98,7 +100,7 @@
 </div>
 
 <script type="module">
-    import { createApp, ref, computed, onMounted, watch } from 'https://unpkg.com/vue@3/dist/vue.esm-browser.js';
+    import { createApp, ref, computed, onMounted, watch } from 'https://unpkg.com/vue@3.5.13/dist/vue.esm-browser.js';
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
     import { getDatabase, ref as rawDbRef, onValue } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
 
