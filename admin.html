@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v1.6.1 2026-12-11 熱修：低庫存自動彈窗的監看移到 menuSettings 定義之後（v1.6 放在前面會提早讀取尚未建立的 menuSettings，造成整個後台空白打不開） -->
 <!-- v1.6 2026-12-11 修改：訂單卡片標頭改為單行不換行（單號／下單／取餐／預定／QR 同一列，明細與狀態標籤移到第二列）；叫號按鈕改短為「叫號」；低庫存有新品項時自動跳出提醒（上方低庫存按鈕仍可隨時查看） -->
 <!-- v1.5 2026-12-11 修改：訂單卡片重新排版（紅色 X 移進卡片內、單號與下單時間同一行、取餐時間欄位收窄）、按鈕全部改圓；每月封存改為跳出下載按鈕（iPhone 自動下載會被擋）；已出餐訂單可單品退費、有待退款時不可作廢 -->
 <!-- v1.4 2026-12-10 修改：整單取消後禁單品退款並標示已整單取消、已整單取消的單按紅色 X 會擋下不重複取消；每月自動封存＋Excel 一檔四頁；已出餐「刪除」改「作廢」留紀錄；明細／金額按鈕不顯示付款方式、改顯示在明細內；紅色 X 按鈕改回圓形 -->
@@ -1498,16 +1499,6 @@ const toggleMenuItemActive = (item) => {
 const lowStockItems = computed(() => menuSettings.value.filter(item =>
     (item.active !== false || item.stockAutoDisabled === true) && item.stock !== null && item.stock !== undefined && item.stock !== '' && Number(item.stock) >= 0 && Number(item.stock) <= 5
 ));
-const lowStockNotifiedKeys = ref(new Set());
-watch(lowStockItems, (items) => {
-    const list = items || [];
-    const currentKeys = new Set(list.map(item => item.id || item.name));
-    lowStockNotifiedKeys.value.forEach(key => { if (!currentKeys.has(key)) lowStockNotifiedKeys.value.delete(key); });
-    const fresh = list.filter(item => !lowStockNotifiedKeys.value.has(item.id || item.name));
-    if (!fresh.length) return;
-    fresh.forEach(item => lowStockNotifiedKeys.value.add(item.id || item.name));
-    showLowStockModal.value = true;
-});
 
  
 const getOrderItemStock = (orderItem) => {
@@ -1692,6 +1683,16 @@ const moveCategoryDown = (idx) => {
             watch(() => brandSettings.value.themeColor, color => applyBrandThemeColor(color), { immediate: true });
 
             const menuSettings = ref([]); 
+            const lowStockNotifiedKeys = ref(new Set());
+            watch(lowStockItems, (items) => {
+                const list = items || [];
+                const currentKeys = new Set(list.map(item => item.id || item.name));
+                lowStockNotifiedKeys.value.forEach(key => { if (!currentKeys.has(key)) lowStockNotifiedKeys.value.delete(key); });
+                const fresh = list.filter(item => !lowStockNotifiedKeys.value.has(item.id || item.name));
+                if (!fresh.length) return;
+                fresh.forEach(item => lowStockNotifiedKeys.value.add(item.id || item.name));
+                showLowStockModal.value = true;
+            });
             const isMenuLoaded = ref(false);
             const menuStockBaseline = ref({});
             const menuCategories = ref([]); 
