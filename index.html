@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v1.13 2026-12-25 修改：送單前確認匿名身分，IndexedDB／token 失效自動重新匿名登入，PERMISSION_DENIED 重登後重送一次。功能不增減。 -->
 <!-- v1.12 2026-12-15 修改：分店網址小寫b自動當B店、本機訂單紀錄依店別（Firebase專案）區隔避免兩家店串單 -->
 <!-- v1.11 2026-12-12 修改：錯誤提示條「回報錯誤」寄信給助理；按「我已取餐」先確認「確定已經拿到餐點了嗎？」 -->
 <!-- v1.10 2026-12-12 修改：錯誤紀錄（頁面出錯自動記到 errorLogs，後台「錯誤紀錄」可查） -->
@@ -506,7 +507,7 @@
     import { createApp, ref, computed, onMounted, watch } from 'https://unpkg.com/vue@3.5.13/dist/vue.esm-browser.js';
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
     import { getDatabase, ref as rawDbRef, push, onValue, serverTimestamp, remove, get, set, update } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
-    import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+    import { getAuth, signInAnonymously, onAuthStateChanged, signOut, setPersistence, inMemoryPersistence } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 
     function applyBrandThemeColor(inputColor) {
         const hex = /^#[0-9a-fA-F]{6}$/.test(inputColor || '') ? inputColor : '#9E5A5A';
@@ -563,14 +564,31 @@
         window.crypto.getRandomValues(bytes);
         return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
     };
-    const ensureCustomerAuth = () => new Promise((resolve, reject) => {
-        let unsubscribe = () => {};
-        unsubscribe = onAuthStateChanged(auth, async user => {
-            unsubscribe();
-            try { resolve(user || (await signInAnonymously(auth)).user); }
-            catch (error) { reject(error); }
-        }, error => { unsubscribe(); reject(error); });
-    });
+    // v1.13 2026-12-25：IndexedDB 連線中斷會讓匿名登入狀態失效、送單被 Rules 擋下。
+    // 送單前確認匿名身分並刷新 token；非匿名／失效／IndexedDB 異常就改記憶體保存重新匿名登入。
+    const withAuthTimeout = (promise, ms = 6000) => Promise.race([
+        promise,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('auth-timeout')), ms))
+    ]);
+    const freshAnonymousSignIn = async () => {
+        try { await withAuthTimeout(signOut(auth)); } catch (e) {}
+        try { return (await withAuthTimeout(signInAnonymously(auth))).user; }
+        catch (error) {
+            await setPersistence(auth, inMemoryPersistence);
+            return (await withAuthTimeout(signInAnonymously(auth))).user;
+        }
+    };
+    const ensureCustomerAuth = async (forceFresh = false) => {
+        if (forceFresh) return freshAnonymousSignIn();
+        const current = await withAuthTimeout(new Promise((resolve, reject) => {
+            const unsubscribe = onAuthStateChanged(auth, user => { unsubscribe(); resolve(user); }, reject);
+        })).catch(() => null);
+        if (current && current.isAnonymous) {
+            try { await withAuthTimeout(current.getIdToken(true)); return current; }
+            catch (error) { console.warn('匿名登入 token 失效，重新登入：', error); }
+        }
+        return freshAnonymousSignIn();
+    };
     const branchMode = window.MARKET_CONFIG.branchMode === true;
     const branchId = branchMode ? ((new URLSearchParams(window.location.search).get('branch') || '').toUpperCase() === 'B' ? 'B' : 'A') : null;
     // 本機紀錄改依店別區隔：舊 key 有值、新 key 沒值時搬一次，避免客人正在等的單遺失
@@ -1115,6 +1133,24 @@
 
             const submitOrder = async () => {
                 if (isSubmitting.value) return;
+                try {
+                    const customer = await ensureCustomerAuth();
+                    customerUid.value = customer.uid;
+                } catch (authError) {
+                    console.error('送單前匿名登入確認失敗：', authError);
+                    alert('網路連不上，訂單還沒送出。請重新整理再試一次，還是不行請直接找店員。');
+                    return;
+                }
+                const setOrderWithReauth = async (ref, data) => {
+                    try { await set(ref, data); }
+                    catch (error) {
+                        if (!String(error?.message || error).includes('PERMISSION_DENIED')) throw error;
+                        const customer = await ensureCustomerAuth(true);
+                        customerUid.value = customer.uid;
+                        data.ownerUid = customer.uid;
+                        await set(ref, data);
+                    }
+                };
                 let finalNumber = '';
                 let queueLatestPickupAt = 0;
                 const ordersRef = dbRef(db, 'orders');
@@ -1207,7 +1243,7 @@
                     };
                     const newRef = push(ordersRef);
                     try {
-                        await set(newRef, addonData);
+                        await setOrderWithReauth(newRef, addonData);
                     } catch (error) {
                         console.error('加點訂單寫入 Firebase 失敗：', error);
                         isSubmitting.value = false;
@@ -1255,7 +1291,7 @@
 
                 const newRef = push(ordersRef);
                 try {
-                    await set(newRef, newOrderData);
+                    await setOrderWithReauth(newRef, newOrderData);
                 } catch (error) {
                     console.error('訂單寫入 Firebase 失敗：', error);
                     isSubmitting.value = false;
